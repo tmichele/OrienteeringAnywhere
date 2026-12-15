@@ -14,6 +14,20 @@ export interface TreeSpot {
   scale: number;
 }
 
+/** Raggio del tronco (m) usato per le collisioni; i cespugli si attraversano. Coerente con makeParts(). */
+export function trunkRadius(s: TreeSpot): number {
+  switch (s.kind) {
+    case 'broadleaf':
+      return 0.28 * s.scale;
+    case 'conifer':
+      return 0.24 * s.scale;
+    case 'fruit':
+      return 0.15 * s.scale;
+    default:
+      return 0;
+  }
+}
+
 /** Densità (alberi per m²) e tipo di vegetazione per ogni suolo. */
 function density(c: Cover): number {
   switch (c) {

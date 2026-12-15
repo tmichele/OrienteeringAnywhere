@@ -6,9 +6,12 @@ export interface Ground {
   coverAt(x: number, z: number): Cover;
   /** Raggio dell'area di gioco: il giocatore non può uscirne. */
   radius: number;
+  /** Ostacoli puntuali (tronchi): il giocatore ci gira intorno. */
+  obstacles?: { resolve(x: number, z: number, r: number): [number, number] };
 }
 
 export const EYE_HEIGHT = 1.7;
+export const PLAYER_RADIUS = 0.3;
 export const WALK_SPEED = 1.6; // m/s
 export const RUN_SPEED = 4.8; // m/s
 const MAX_PITCH = (85 * Math.PI) / 180;
@@ -37,6 +40,7 @@ export class Player {
   constructor(private readonly ground: Ground) {}
 
   placeAt(x: number, z: number): void {
+    [x, z] = this.collide(x, z);
     this.x = x;
     this.z = z;
     this.y = this.ground.heightAt(x, z) + EYE_HEIGHT;
@@ -46,6 +50,11 @@ export class Player {
   private passable(x: number, z: number): boolean {
     if (Math.hypot(x, z) > this.ground.radius) return false;
     return COVER_INFO[this.ground.coverAt(x, z)].speed > 0;
+  }
+
+  /** Spinge la posizione fuori dai tronchi. */
+  private collide(x: number, z: number): [number, number] {
+    return this.ground.obstacles ? this.ground.obstacles.resolve(x, z, PLAYER_RADIUS) : [x, z];
   }
 
   update(dt: number, inp: InputState): void {
@@ -70,19 +79,20 @@ export class Player {
       const base = inp.run ? RUN_SPEED : WALK_SPEED;
       const v = base * amount * cover * slopeFactor(grade);
       const step = v * dt;
-      const nx = this.x + dx * step;
-      const nz = this.z + dz * step;
-      if (this.passable(nx, nz)) {
-        this.x = nx;
-        this.z = nz;
-        moved = step;
-      } else if (this.passable(nx, this.z)) {
-        // scivola lungo l'ostacolo
-        moved = Math.abs(nx - this.x);
-        this.x = nx;
-      } else if (this.passable(this.x, nz)) {
-        moved = Math.abs(nz - this.z);
-        this.z = nz;
+      // prova il passo pieno, poi solo lungo x o solo lungo z (scivola lungo rive e muri)
+      const tries: [number, number][] = [
+        [this.x + dx * step, this.z + dz * step],
+        [this.x + dx * step, this.z],
+        [this.x, this.z + dz * step],
+      ];
+      for (const [tx, tz] of tries) {
+        const [nx, nz] = this.collide(tx, tz);
+        if (this.passable(nx, nz)) {
+          moved = Math.hypot(nx - this.x, nz - this.z);
+          this.x = nx;
+          this.z = nz;
+          break;
+        }
       }
     }
     this.speed = dt > 0 ? moved / dt : 0;

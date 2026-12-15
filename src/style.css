@@ -296,3 +296,71 @@ dd {
     max-height: 50vh;
   }
 }
+
+/* Joypad virtuali (touch) */
+#touch {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-stick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.touch-base {
+  position: absolute;
+  width: 130px;
+  height: 130px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.touch-base span {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: -22px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.touch-knob {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translate(-50%, -50%);
+}
+
+.touch-stick.active .touch-base {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* levetta spinta a fondo: si corre */
+.touch-stick.full .touch-knob {
+  background: rgba(242, 106, 27, 0.9);
+}
+
+.touch-pause {
+  position: absolute;
+  top: 48px;
+  left: 14px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}

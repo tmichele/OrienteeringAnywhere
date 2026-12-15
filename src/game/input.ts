@@ -1,9 +1,12 @@
+import { TouchControls } from './touch';
+
 /**
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
  * A / grilletto destro = correre, Start = pausa, A = conferma nei menu.
  * Tastiera: WASD o frecce, Shift = correre, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * Touch: joypad virtuali sullo schermo (vedi touch.ts).
  */
 export interface InputState {
   /** Movimento: x = destra, y = avanti, in [-1, 1]. */
@@ -36,6 +39,7 @@ export class Input {
   private prevButtons: boolean[] = [];
   private keyPauseEdge = false;
   private keyConfirmEdge = false;
+  readonly touch = new TouchControls();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
@@ -97,6 +101,16 @@ export class Input {
       pause ||= edge(9);
       this.prevButtons = gp.buttons.map((b) => b.pressed);
     }
+
+    const t = this.touch;
+    if (t.move.x || t.move.y) {
+      mx = t.move.x;
+      my = -t.move.y;
+    }
+    yaw -= t.look.x * STICK_LOOK_SPEED * dt;
+    pitch -= t.look.y * STICK_LOOK_SPEED * 0.7 * dt;
+    run ||= t.run;
+    pause ||= t.takePause();
 
     const m = Math.hypot(mx, my);
     if (m > 1) {

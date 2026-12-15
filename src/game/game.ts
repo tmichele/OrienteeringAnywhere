@@ -5,8 +5,9 @@ import { makeBuildings } from '../world/buildings';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
 import { makeTerrainMesh } from '../world/terrain';
-import { placeTrees, Vegetation } from '../world/vegetation';
+import { placeTrees, trunkRadius, Vegetation } from '../world/vegetation';
 import { Input, type InputState } from './input';
+import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
 import { EYE_HEIGHT, Player, type Ground } from './player';
 
@@ -76,7 +77,7 @@ export class Game {
     private hooks: GameHooks,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.input = new Input(canvas);
     this.scene.background = SKY;
@@ -98,6 +99,12 @@ export class Game {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  private setPhase(p: Phase): void {
+    this.phase = p;
+    // joypad virtuali solo durante il gioco attivo
+    this.input.touch.setVisible(p === 'fall' || p === 'ground');
+  }
+
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -116,7 +123,11 @@ export class Game {
       radius: data.area.radius,
     };
     this.worldRoot.add(makeTerrainMesh(data.hf, data.grid));
-    this.vegetation = new Vegetation(placeTrees(data.hf, data.grid), data.half);
+    const trees = placeTrees(data.hf, data.grid);
+    this.ground.obstacles = new CircleObstacles(
+      trees.filter((t) => trunkRadius(t) > 0).map((t) => ({ x: t.x, z: t.z, r: trunkRadius(t) })),
+    );
+    this.vegetation = new Vegetation(trees, data.half);
     this.worldRoot.add(this.vegetation.group);
     const b = makeBuildings(data.features, data.hf);
     if (b) this.worldRoot.add(b);
@@ -165,7 +176,7 @@ export class Game {
     this.fallT = 0;
     this.steer.set(0, 0);
     this.elapsed = 0;
-    this.phase = 'fall';
+    this.setPhase('fall');
     this.hud.root.classList.remove('hidden');
     this.hud.msg.classList.add('top');
     this.hud.msg.textContent = 'Memorizza la mappa!\nLa lanterna è segnata in rosso.';
@@ -175,14 +186,14 @@ export class Game {
   pause(): void {
     if (this.phase !== 'fall' && this.phase !== 'ground') return;
     this.pausedFrom = this.phase;
-    this.phase = 'paused';
+    this.setPhase('paused');
     this.input.releasePointerLock();
     this.hooks.onPause();
   }
 
   resume(): void {
     if (this.phase !== 'paused') return;
-    this.phase = this.pausedFrom;
+    this.setPhase(this.pausedFrom);
     this.lastFrame = performance.now();
     this.hooks.onResume();
   }
@@ -190,7 +201,7 @@ export class Game {
   /** Termina la partita mostrando percorso e lanterna dall'alto. */
   finish(found: boolean): void {
     if (!this.player || !this.placement || !this.world) return;
-    this.phase = 'review';
+    this.setPhase('review');
     this.input.releasePointerLock();
     const [lx, lz] = this.placement.landing;
     const [tx, tz] = this.placement.target;
@@ -217,7 +228,7 @@ export class Game {
   }
 
   stop(): void {
-    this.phase = 'idle';
+    this.setPhase('idle');
     this.input.releasePointerLock();
     this.hud.root.classList.add('hidden');
   }
@@ -325,7 +336,7 @@ export class Game {
     this.trackPts = [new THREE.Vector3(bx, p.y - EYE_HEIGHT + 2, bz)];
     this.beacon.group.visible = false;
     if (this.boundary) this.boundary.visible = false;
-    this.phase = 'ground';
+    this.setPhase('ground');
     this.elapsed = 0;
     this.hud.alt.textContent = '';
     this.hud.msg.classList.remove('top');
