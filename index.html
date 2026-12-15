@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orienteering Anywhere</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <!-- Menu: scelta del punto sulla mappa -->
+    <section id="menu" class="screen">
+      <div id="map"></div>
+      <aside class="panel">
+        <h1>Orienteering Anywhere</h1>
+        <p class="lead">
+          Scegli un punto del Veneto e un raggio. Verrai paracadutato lì: <strong>solo durante la caduta</strong> vedrai la
+          mappa dall'alto e la lanterna da raggiungere. Poi sarai a terra, con la vista di una persona.
+        </p>
+        <label class="field">
+          Raggio dell'area: <strong id="radius-label"></strong>
+          <input id="radius" type="range" min="300" max="2000" step="100" value="800" />
+        </label>
+        <p id="pick-info" class="muted"></p>
+        <button id="start" class="primary">Paracadutati!</button>
+        <details>
+          <summary>Comandi</summary>
+          <table class="keys">
+            <tr><th></th><th>Joypad</th><th>Tastiera e mouse</th></tr>
+            <tr><td>Muoversi</td><td>levetta sinistra</td><td>W A S D / frecce</td></tr>
+            <tr><td>Guardarsi intorno</td><td>levetta destra</td><td>mouse (clic per catturarlo)</td></tr>
+            <tr><td>Correre</td><td>A o grilletto destro</td><td>Shift</td></tr>
+            <tr><td>Pausa</td><td>Start</td><td>Esc o P</td></tr>
+          </table>
+          <p class="muted">Bosco, boscaglia, paludi e salite rallentano; acqua profonda, edifici e pareti rocciose non si attraversano.</p>
+        </details>
+        <p id="pad-status" class="muted"></p>
+      </aside>
+    </section>
+
+    <!-- Caricamento -->
+    <section id="loading" class="screen hidden">
+      <div class="panel center">
+        <h2>Preparo l'area di gioco…</h2>
+        <pre id="loading-status"></pre>
+        <div id="loading-actions" class="actions hidden">
+          <button id="osm-retry">Riprova</button>
+          <button id="osm-skip">Continua solo con l'altimetria</button>
+        </div>
+        <button id="loading-cancel" class="link">Annulla</button>
+      </div>
+    </section>
+
+    <!-- HUD di gioco -->
+    <div id="hud" class="hidden">
+      <canvas id="compass" width="480" height="44"></canvas>
+      <div id="timer">00:00</div>
+      <div id="alt"></div>
+      <div id="msg"></div>
+      <div id="credits">© OpenStreetMap contributors · Terrain Tiles: Mapzen / AWS Open Data</div>
+    </div>
+
+    <!-- Pausa -->
+    <section id="pause" class="screen hidden">
+      <div class="panel center">
+        <h2>Pausa</h2>
+        <div class="actions column">
+          <button id="resume" class="primary">Riprendi</button>
+          <button id="giveup">Mi arrendo: mostra la soluzione</button>
+          <button id="to-menu">Torna alla mappa</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Risultato -->
+    <section id="result" class="screen hidden transparent">
+      <div class="panel side">
+        <h2 id="result-title"></h2>
+        <dl id="result-stats"></dl>
+        <p class="muted">Linea rossa: il tuo percorso. Cerchio: la lanterna.</p>
+        <div class="actions column">
+          <button id="again" class="primary">Nuova sfida nella stessa area</button>
+          <button id="new-area">Scegli un'altra area</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

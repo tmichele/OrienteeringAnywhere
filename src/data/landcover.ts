@@ -1,0 +1,293 @@
+/**
+ * Tipi di suolo. L'ordine numerico non conta: la priorità di disegno è in COVER_INFO.
+ */
+export const Cover = {
+  OPEN: 0, // terreno aperto generico (default dove OSM non dice nulla)
+  FARMLAND: 1,
+  GRASS: 2,
+  ORCHARD: 3,
+  URBAN: 4,
+  SCRUB: 5,
+  FOREST: 6,
+  ROCK: 7,
+  SNOW: 8,
+  WETLAND: 9,
+  WATER: 10,
+  STREAM: 11,
+  ROAD: 12,
+  TRACK: 13,
+  PATH: 14,
+  CLIFF: 15,
+  BUILDING: 16,
+} as const;
+export type Cover = (typeof Cover)[keyof typeof Cover];
+
+export interface CoverInfo {
+  name: string;
+  /** Moltiplicatore della velocità del giocatore. 0 = invalicabile. */
+  speed: number;
+  /** Colore base del terreno (RGB 0-255). */
+  color: [number, number, number];
+  /** Priorità di disegno: valori più alti coprono quelli più bassi. */
+  priority: number;
+  /** Distanza di visibilità (m) quando il giocatore si trova in questo suolo. */
+  visibility: number;
+}
+
+export const COVER_INFO: Record<Cover, CoverInfo> = {
+  [Cover.OPEN]: { name: 'terreno aperto', speed: 0.85, color: [132, 150, 82], priority: 0, visibility: 900 },
+  [Cover.FARMLAND]: { name: 'campi', speed: 0.8, color: [160, 162, 94], priority: 1, visibility: 900 },
+  [Cover.GRASS]: { name: 'prato', speed: 0.95, color: [118, 160, 72], priority: 2, visibility: 900 },
+  [Cover.ORCHARD]: { name: 'frutteto / vigneto', speed: 0.8, color: [120, 140, 70], priority: 3, visibility: 250 },
+  [Cover.URBAN]: { name: 'abitato', speed: 1.0, color: [150, 146, 138], priority: 4, visibility: 400 },
+  [Cover.SCRUB]: { name: 'boscaglia', speed: 0.45, color: [96, 118, 62], priority: 5, visibility: 90 },
+  [Cover.FOREST]: { name: 'bosco', speed: 0.65, color: [74, 86, 46], priority: 6, visibility: 75 },
+  [Cover.ROCK]: { name: 'roccia', speed: 0.6, color: [150, 144, 134], priority: 7, visibility: 900 },
+  [Cover.SNOW]: { name: 'neve / ghiaccio', speed: 0.5, color: [236, 240, 245], priority: 8, visibility: 900 },
+  [Cover.WETLAND]: { name: 'palude', speed: 0.4, color: [92, 120, 84], priority: 9, visibility: 400 },
+  [Cover.WATER]: { name: 'acqua', speed: 0, color: [58, 100, 128], priority: 10, visibility: 900 },
+  [Cover.STREAM]: { name: 'ruscello', speed: 0.35, color: [70, 116, 140], priority: 11, visibility: 400 },
+  [Cover.ROAD]: { name: 'strada', speed: 1.1, color: [92, 92, 94], priority: 12, visibility: 500 },
+  [Cover.TRACK]: { name: 'carrareccia', speed: 1.05, color: [158, 136, 100], priority: 13, visibility: 400 },
+  [Cover.PATH]: { name: 'sentiero', speed: 1.0, color: [146, 124, 92], priority: 14, visibility: 300 },
+  [Cover.CLIFF]: { name: 'parete rocciosa', speed: 0, color: [110, 104, 98], priority: 15, visibility: 400 },
+  [Cover.BUILDING]: { name: 'edificio', speed: 0, color: [120, 110, 104], priority: 16, visibility: 300 },
+};
+
+export type Tags = Record<string, string>;
+
+/** Classifica un'area chiusa (way o multipoligono) dai suoi tag OSM. */
+export function classifyArea(t: Tags): Cover | null {
+  if (t.building && t.building !== 'no') return Cover.BUILDING;
+  const n = t.natural;
+  const l = t.landuse;
+  const le = t.leisure;
+  if (
+    n === 'water' ||
+    t.water ||
+    t.waterway === 'riverbank' ||
+    t.waterway === 'dock' ||
+    l === 'reservoir' ||
+    l === 'basin' ||
+    le === 'swimming_pool'
+  )
+    return Cover.WATER;
+  if (n === 'glacier') return Cover.SNOW;
+  if (n === 'wetland') return Cover.WETLAND;
+  if (n === 'wood' || l === 'forest') return Cover.FOREST;
+  if (n === 'scrub' || n === 'heath' || l === 'scrub') return Cover.SCRUB;
+  if (n === 'bare_rock' || n === 'scree' || n === 'shingle' || n === 'sand' || n === 'beach' || l === 'quarry')
+    return Cover.ROCK;
+  if (l === 'orchard' || l === 'vineyard' || l === 'plant_nursery') return Cover.ORCHARD;
+  if (
+    n === 'grassland' ||
+    n === 'fell' ||
+    l === 'meadow' ||
+    l === 'grass' ||
+    l === 'village_green' ||
+    l === 'recreation_ground' ||
+    l === 'cemetery' ||
+    le === 'park' ||
+    le === 'garden' ||
+    le === 'golf_course' ||
+    le === 'pitch' ||
+    le === 'nature_reserve'
+  )
+    return Cover.GRASS;
+  if (l === 'farmland' || l === 'allotments' || l === 'greenhouse_horticulture') return Cover.FARMLAND;
+  if (
+    l === 'residential' ||
+    l === 'commercial' ||
+    l === 'industrial' ||
+    l === 'retail' ||
+    l === 'construction' ||
+    l === 'railway' ||
+    l === 'military' ||
+    l === 'garages' ||
+    l === 'farmyard' ||
+    l === 'brownfield' ||
+    le === 'sports_centre' ||
+    le === 'stadium'
+  )
+    return Cover.URBAN;
+  return null;
+}
+
+/** Classifica una linea (strada, corso d'acqua, parete) e ne stima la larghezza in metri. */
+export function classifyLine(t: Tags): { cover: Cover; width: number } | null {
+  if (t.tunnel && t.tunnel !== 'no') return null;
+  const w = parseFloat(t.width ?? '');
+  const ww = t.waterway;
+  if (ww) {
+    if (ww === 'river') return { cover: Cover.WATER, width: isFinite(w) ? w : 12 };
+    if (ww === 'canal') return { cover: Cover.WATER, width: isFinite(w) ? w : 8 };
+    if (ww === 'stream') return { cover: Cover.STREAM, width: 2.5 };
+    if (ww === 'ditch' || ww === 'drain') return { cover: Cover.STREAM, width: 1.5 };
+    return null;
+  }
+  if (t.natural === 'cliff') return { cover: Cover.CLIFF, width: 2.5 };
+  const h = t.highway;
+  if (h) {
+    switch (h) {
+      case 'motorway':
+      case 'trunk':
+        return { cover: Cover.ROAD, width: 14 };
+      case 'motorway_link':
+      case 'trunk_link':
+      case 'primary':
+        return { cover: Cover.ROAD, width: 10 };
+      case 'primary_link':
+      case 'secondary':
+      case 'secondary_link':
+        return { cover: Cover.ROAD, width: 8 };
+      case 'tertiary':
+      case 'tertiary_link':
+        return { cover: Cover.ROAD, width: 7 };
+      case 'unclassified':
+      case 'residential':
+      case 'living_street':
+      case 'service':
+      case 'pedestrian':
+      case 'road':
+        return { cover: Cover.ROAD, width: 5 };
+      case 'track':
+        return { cover: Cover.TRACK, width: 3.5 };
+      case 'path':
+      case 'footway':
+      case 'bridleway':
+      case 'cycleway':
+      case 'steps':
+        return { cover: Cover.PATH, width: 2 };
+      default:
+        return null;
+    }
+  }
+  return null;
+}
+
+export type Pt = [number, number];
+
+export interface AreaFeature {
+  kind: 'area';
+  cover: Cover;
+  /** Anelli esterni e interni insieme: il riempimento usa la regola pari/dispari. */
+  rings: Pt[][];
+  /** Altezza (solo edifici). */
+  height?: number;
+}
+
+export interface LineFeature {
+  kind: 'line';
+  cover: Cover;
+  width: number;
+  pts: Pt[];
+}
+
+export type Feature = AreaFeature | LineFeature;
+
+function ringArea(r: Pt[]): number {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] + r[i][0]) * (r[j][1] - r[i][1]);
+  return Math.abs(a / 2);
+}
+
+/** Ordina le feature per priorità di disegno; a parità, le aree piccole sopra quelle grandi. */
+export function sortFeatures(fs: Feature[]): Feature[] {
+  const area = (f: Feature) => (f.kind === 'area' ? f.rings.reduce((s, r) => s + ringArea(r), 0) : 0);
+  return fs
+    .map((f) => ({ f, p: COVER_INFO[f.cover].priority, a: area(f) }))
+    .sort((u, v) => u.p - v.p || v.a - u.a)
+    .map((e) => e.f);
+}
+
+/**
+ * Griglia di tipi di suolo sul quadrato [-half, half]².
+ * Cella (col, row): x = -half + (col + 0.5) * cell, z = -half + (row + 0.5) * cell.
+ */
+export class CoverGrid {
+  readonly data: Uint8Array;
+  readonly cell: number;
+
+  constructor(
+    readonly size: number,
+    readonly half: number,
+  ) {
+    this.data = new Uint8Array(size * size); // tutto Cover.OPEN
+    this.cell = (2 * half) / size;
+  }
+
+  at(x: number, z: number): Cover {
+    const c = Math.floor((x + this.half) / this.cell);
+    const r = Math.floor((z + this.half) / this.cell);
+    if (c < 0 || r < 0 || c >= this.size || r >= this.size) return Cover.OPEN;
+    return this.data[r * this.size + c] as Cover;
+  }
+
+  /** Riempie i poligoni (regola pari/dispari su tutti gli anelli) con scansione per righe. */
+  fillPolygon(rings: Pt[][], cover: Cover): void {
+    const { size, half, cell, data } = this;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const r of rings) for (const p of r) {
+      if (p[1] < minZ) minZ = p[1];
+      if (p[1] > maxZ) maxZ = p[1];
+    }
+    const r0 = Math.max(0, Math.ceil((minZ + half) / cell - 0.5));
+    const r1 = Math.min(size - 1, Math.floor((maxZ + half) / cell - 0.5));
+    const xs: number[] = [];
+    for (let row = r0; row <= r1; row++) {
+      const z = -half + (row + 0.5) * cell;
+      xs.length = 0;
+      for (const ring of rings) {
+        const n = ring.length;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const [xi, zi] = ring[i];
+          const [xj, zj] = ring[j];
+          if (zi > z !== zj > z) xs.push(xi + ((z - zi) / (zj - zi)) * (xj - xi));
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const c0 = Math.max(0, Math.ceil((xs[k] + half) / cell - 0.5));
+        const c1 = Math.min(size - 1, Math.floor((xs[k + 1] + half) / cell - 0.5));
+        if (c1 >= c0) data.fill(cover, row * size + c0, row * size + c1 + 1);
+      }
+    }
+  }
+
+  /** Disegna una polilinea spessa: marca le celle il cui centro dista meno di width/2 dalla linea. */
+  strokeLine(pts: Pt[], width: number, cover: Cover): void {
+    const { size, half, cell, data } = this;
+    // anche le linee strette devono lasciare almeno una cella continua
+    const rad = Math.max(width / 2, cell * 0.71);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[i + 1];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len2 = dx * dx + dz * dz || 1e-9;
+      const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - rad + half) / cell));
+      const c1 = Math.min(size - 1, Math.floor((Math.max(ax, bx) + rad + half) / cell));
+      const r0 = Math.max(0, Math.floor((Math.min(az, bz) - rad + half) / cell));
+      const r1 = Math.min(size - 1, Math.floor((Math.max(az, bz) + rad + half) / cell));
+      for (let r = r0; r <= r1; r++) {
+        const z = -half + (r + 0.5) * cell;
+        for (let c = c0; c <= c1; c++) {
+          const x = -half + (c + 0.5) * cell;
+          let t = ((x - ax) * dx + (z - az) * dz) / len2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = ax + t * dx - x;
+          const ez = az + t * dz - z;
+          if (ex * ex + ez * ez <= rad * rad) data[r * size + c] = cover;
+        }
+      }
+    }
+  }
+
+  paint(features: Feature[]): void {
+    for (const f of sortFeatures(features)) {
+      if (f.kind === 'area') this.fillPolygon(f.rings, f.cover);
+      else this.strokeLine(f.pts, f.width, f.cover);
+    }
+  }
+}

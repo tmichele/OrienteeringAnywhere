@@ -1,0 +1,298 @@
+:root {
+  --bg: #10161c;
+  --panel: rgba(20, 28, 34, 0.92);
+  --fg: #eef2f4;
+  --muted: #9fb0ba;
+  --accent: #f26a1b;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 18, 0.6);
+  z-index: 10;
+}
+
+.screen.transparent {
+  background: none;
+  pointer-events: none;
+  justify-content: flex-end;
+}
+
+.screen.transparent .panel {
+  pointer-events: auto;
+}
+
+#menu {
+  background: var(--bg);
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+#map {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel {
+  background: var(--panel);
+  padding: 24px;
+  border-radius: 12px;
+  max-width: 420px;
+}
+
+#menu .panel {
+  border-radius: 0;
+  width: 380px;
+  max-width: none;
+  overflow-y: auto;
+}
+
+.panel.center {
+  text-align: center;
+  min-width: 320px;
+}
+
+.panel.side {
+  margin: 24px;
+  width: 340px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 1.6rem;
+}
+
+h1::before {
+  content: '';
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  vertical-align: -0.1em;
+  background: linear-gradient(135deg, #fff 50%, var(--accent) 50%);
+}
+
+h2 {
+  margin: 0 0 12px;
+}
+
+.lead {
+  line-height: 1.45;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.field {
+  display: block;
+  margin: 18px 0 8px;
+}
+
+.field input {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--accent);
+}
+
+button {
+  font: inherit;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid #44525c;
+  background: #26323a;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #31404a;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: #ff7d33;
+}
+
+button.link {
+  background: none;
+  border: none;
+  color: var(--muted);
+  text-decoration: underline;
+  margin-top: 12px;
+}
+
+#start {
+  width: 100%;
+  font-size: 1.1rem;
+  margin: 8px 0 16px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.actions.column {
+  flex-direction: column;
+}
+
+details summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.keys {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  width: 100%;
+}
+
+.keys th,
+.keys td {
+  text-align: left;
+  padding: 4px 6px 4px 0;
+  vertical-align: top;
+}
+
+.keys th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+#loading-status {
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  color: var(--muted);
+  min-height: 3em;
+}
+
+/* HUD */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+#compass {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 480px;
+  max-width: 90vw;
+  height: 44px;
+}
+
+#timer {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+#alt {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#msg {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.4rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: pre-line;
+}
+
+#msg.top {
+  top: 70px;
+  bottom: auto;
+}
+
+#credits {
+  position: absolute;
+  bottom: 4px;
+  right: 8px;
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+}
+
+dt {
+  color: var(--muted);
+}
+
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 800px) {
+  #menu {
+    flex-direction: column;
+  }
+  #menu .panel {
+    width: 100%;
+    max-height: 50vh;
+  }
+}

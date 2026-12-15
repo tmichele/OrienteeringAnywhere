@@ -1,3 +1,47 @@
-# OrienteeringAnywhere
+# Orienteering Anywhere
 
-Progetto in fase di avvio.
+Gioco di orienteering nel browser, su mappe reali.
+
+1. Scegli un punto del **Veneto** sulla mappa e un raggio (300 m – 2 km).
+2. Il gioco scarica da **OpenStreetMap** il tipo di suolo (bosco, boscaglia, prati, campi, acque, strade,
+   sentieri, edifici, pareti rocciose) e l'**altimetria** reale, e costruisce il mondo 3D.
+3. Vieni **paracadutato** nell'area: durante la caduta, e solo allora, vedi la mappa dall'alto e la
+   **lanterna** da raggiungere, segnata in rosso. Puoi guidare un po' il paracadute.
+4. A terra hai la vista di una persona, con una bussola. Trova la lanterna!
+
+Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Acqua profonda, edifici e
+pareti rocciose non si attraversano. Nel bosco la visibilità è di poche decine di metri. A fine partita
+vedi dall'alto il percorso che hai fatto.
+
+## Comandi
+
+| | Joypad | Tastiera e mouse |
+|---|---|---|
+| Muoversi | levetta sinistra | W A S D / frecce |
+| Guardarsi intorno | levetta destra | mouse (clic per catturarlo) |
+| Correre | A o grilletto destro | Shift |
+| Pausa | Start | Esc o P |
+
+Si può aprire direttamente un'area con un link: `?lat=45.315&lon=11.69&r=800`.
+
+## Sviluppo
+
+```bash
+npm install
+npm run dev      # server di sviluppo su http://localhost:5173
+npm test         # test unitari (vitest)
+npm run build    # build statico in dist/
+```
+
+Struttura:
+
+- `src/data/` – download e conversione dei dati: altimetria (`elevation.ts`), OpenStreetMap (`osm.ts`),
+  tipi di suolo e griglia del terreno (`landcover.ts`)
+- `src/world/` – costruzione della scena 3D: terreno, vegetazione, edifici, lanterna
+- `src/game/` – logica di gioco: input (joypad/tastiera), movimento, posizionamento, fasi della partita
+- `src/ui/` – mappa di selezione (Leaflet)
+
+## Dati e crediti
+
+- Mappa e suolo: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via Overpass API
+- Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS Open Data)

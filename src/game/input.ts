@@ -1,0 +1,108 @@
+/**
+ * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
+ *
+ * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
+ * A / grilletto destro = correre, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ */
+export interface InputState {
+  /** Movimento: x = destra, y = avanti, in [-1, 1]. */
+  moveX: number;
+  moveY: number;
+  /** Rotazione della visuale in radianti per questo fotogramma. */
+  lookYaw: number;
+  lookPitch: number;
+  run: boolean;
+  confirm: boolean; // premuto in questo fotogramma
+  pause: boolean; // premuto in questo fotogramma
+  gamepadName: string | null;
+}
+
+const DEADZONE = 0.18;
+const STICK_LOOK_SPEED = 2.4; // rad/s a levetta piena
+const MOUSE_SENS = 0.0022; // rad per pixel
+
+function deadzone(x: number, y: number): [number, number] {
+  const m = Math.hypot(x, y);
+  if (m < DEADZONE) return [0, 0];
+  const k = Math.min(1, (m - DEADZONE) / (1 - DEADZONE)) / m;
+  return [x * k, y * k];
+}
+
+export class Input {
+  private keys = new Set<string>();
+  private mouseDX = 0;
+  private mouseDY = 0;
+  private prevButtons: boolean[] = [];
+  private keyPauseEdge = false;
+  private keyConfirmEdge = false;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      if (e.code === 'Escape' || e.code === 'KeyP') this.keyPauseEdge = true;
+      if (e.code === 'Enter' || e.code === 'Space') this.keyConfirmEdge = true;
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement === this.canvas) {
+        this.mouseDX += e.movementX;
+        this.mouseDY += e.movementY;
+      }
+    });
+  }
+
+  requestPointerLock(): void {
+    if (document.pointerLockElement !== this.canvas) this.canvas.requestPointerLock?.()?.catch?.(() => {});
+  }
+
+  releasePointerLock(): void {
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+  }
+
+  private gamepad(): Gamepad | null {
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const p of pads) if (p && p.connected) return p;
+    return null;
+  }
+
+  read(dt: number): InputState {
+    const k = this.keys;
+    let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+    let my = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+    let run = k.has('ShiftLeft') || k.has('ShiftRight');
+    let yaw = -this.mouseDX * MOUSE_SENS;
+    let pitch = -this.mouseDY * MOUSE_SENS;
+    this.mouseDX = this.mouseDY = 0;
+    let confirm = this.keyConfirmEdge;
+    let pause = this.keyPauseEdge;
+    this.keyConfirmEdge = this.keyPauseEdge = false;
+
+    const gp = this.gamepad();
+    if (gp) {
+      const [lx, ly] = deadzone(gp.axes[0] ?? 0, gp.axes[1] ?? 0);
+      const [rx, ry] = deadzone(gp.axes[2] ?? 0, gp.axes[3] ?? 0);
+      if (lx || ly) {
+        mx = lx;
+        my = -ly;
+      }
+      yaw -= rx * STICK_LOOK_SPEED * dt;
+      pitch -= ry * STICK_LOOK_SPEED * 0.7 * dt;
+      const pressed = (i: number) => !!gp.buttons[i]?.pressed;
+      const edge = (i: number) => pressed(i) && !this.prevButtons[i];
+      run ||= pressed(0) || (gp.buttons[7]?.value ?? 0) > 0.3 || pressed(10);
+      confirm ||= edge(0);
+      pause ||= edge(9);
+      this.prevButtons = gp.buttons.map((b) => b.pressed);
+    }
+
+    const m = Math.hypot(mx, my);
+    if (m > 1) {
+      mx /= m;
+      my /= m;
+    }
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, gamepadName: gp?.id ?? null };
+  }
+}
