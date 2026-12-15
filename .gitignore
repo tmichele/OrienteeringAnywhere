@@ -1,0 +1,14 @@
+# Dipendenze e build
+node_modules/
+dist/
+build/
+
+# Ambiente e segreti
+.env
+.env.*
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
