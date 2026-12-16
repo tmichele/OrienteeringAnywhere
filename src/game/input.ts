@@ -4,8 +4,8 @@ import { TouchControls } from './touch';
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
- * A / grilletto destro = correre, Y o Back = mappa, Start = pausa, A = conferma nei menu.
- * Tastiera: WASD o frecce, Shift = correre, M o Tab = mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * A / grilletto destro = correre, X = arrampicarsi / entrare, Y o Back = mappa, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, E = arrampicarsi / entrare, M o Tab = mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
  * Touch: joypad virtuali sullo schermo (vedi touch.ts).
  */
 export interface InputState {
@@ -19,6 +19,7 @@ export interface InputState {
   confirm: boolean; // premuto in questo fotogramma
   pause: boolean; // premuto in questo fotogramma
   map: boolean; // premuto in questo fotogramma: apre/chiude la mappa
+  action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
   gamepadName: string | null;
 }
 
@@ -41,6 +42,7 @@ export class Input {
   private keyPauseEdge = false;
   private keyConfirmEdge = false;
   private keyMapEdge = false;
+  private keyActionEdge = false;
   readonly touch = new TouchControls();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -51,6 +53,7 @@ export class Input {
       if (e.code === 'Escape' || e.code === 'KeyP') this.keyPauseEdge = true;
       if (e.code === 'Enter' || e.code === 'Space') this.keyConfirmEdge = true;
       if (e.code === 'KeyM' || e.code === 'Tab') this.keyMapEdge = true;
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.keyActionEdge = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
@@ -87,7 +90,8 @@ export class Input {
     let confirm = this.keyConfirmEdge;
     let pause = this.keyPauseEdge;
     let map = this.keyMapEdge;
-    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = false;
+    let action = this.keyActionEdge;
+    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = false;
 
     const gp = this.gamepad();
     if (gp) {
@@ -105,6 +109,7 @@ export class Input {
       confirm ||= edge(0);
       pause ||= edge(9);
       map ||= edge(3) || edge(8);
+      action ||= edge(2);
       this.prevButtons = gp.buttons.map((b) => b.pressed);
     }
 
@@ -118,12 +123,13 @@ export class Input {
     run ||= t.run;
     pause ||= t.takePause();
     map ||= t.takeMap();
+    action ||= t.takeAction();
 
     const m = Math.hypot(mx, my);
     if (m > 1) {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, action, gamepadName: gp?.id ?? null };
   }
 }

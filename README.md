@@ -19,6 +19,10 @@ continua), mentre camminando o stando fermi si recupera. In discesa si cammina p
 Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha recuperato il 30%.
 Con la mappa aperta si cammina soltanto.
 
+**Punti panoramici:** alcuni alberi grandi hanno dei pioli di legno sul tronco: ci si arrampica fino in
+cima per vedere sopra il bosco. Negli edifici di due o più piani si può entrare, salire di piano e
+affacciarsi alle finestre di ogni lato per capire dove ci si trova. Arrampicarsi e fare le scale costa stamina.
+
 La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
@@ -30,6 +34,8 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Guardarsi intorno | levetta destra | mouse (clic per catturarlo) |
 | Correre | A o grilletto destro | Shift |
 | Mappa | Y o Back | M o Tab |
+| Arrampicarsi / entrare / uscire | X | E |
+| Dentro un edificio: piano su/giù, finestra | levetta sinistra | frecce / W A S D |
 | Pausa | Start | Esc o P |
 
 Si può aprire direttamente un'area con un link: `?lat=45.315&lon=11.69&r=800`.

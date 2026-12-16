@@ -264,6 +264,23 @@ details summary {
   bottom: auto;
 }
 
+#prompt {
+  position: absolute;
+  bottom: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  text-align: center;
+  white-space: pre-line;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #fff;
+}
+
+#prompt:empty {
+  display: none;
+}
+
 #stamina {
   position: absolute;
   bottom: 26px;
@@ -515,4 +532,17 @@ dd {
   font-weight: 700;
   background: rgba(0, 0, 0, 0.35);
   border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.touch-action {
+  position: absolute;
+  right: 18px;
+  bottom: calc(max(90px, 17vmin) + 120px);
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+  font-weight: 700;
+  font-size: 16px;
+  background: rgba(242, 106, 27, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.7);
 }

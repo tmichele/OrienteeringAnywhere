@@ -100,6 +100,8 @@ export class TouchControls {
   private pauseEdge = false;
   private mapEdge = false;
   private mapBtn: HTMLButtonElement;
+  private actionEdge = false;
+  private actionBtn: HTMLButtonElement;
   /** true se lo schermo è touch (o forzato con ?touch=1). */
   readonly enabled: boolean;
 
@@ -132,6 +134,13 @@ export class TouchControls {
       this.mapEdge = true;
     });
     this.root.appendChild(this.mapBtn);
+    this.actionBtn = document.createElement('button');
+    this.actionBtn.className = 'touch-action hidden';
+    this.actionBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.actionEdge = true;
+    });
+    this.root.appendChild(this.actionBtn);
 
     this.root.addEventListener('pointerdown', (e) => {
       const stick = e.clientX < window.innerWidth / 2 ? this.left : this.right;
@@ -179,6 +188,18 @@ export class TouchControls {
   /** Il pulsante della mappa serve solo a terra. */
   setMapButton(v: boolean): void {
     this.mapBtn.classList.toggle('hidden', !v);
+  }
+
+  /** Pulsante contestuale (arrampicati, entra, scendi, esci); null = nascosto. */
+  setAction(label: string | null): void {
+    this.actionBtn.classList.toggle('hidden', !label);
+    if (label && this.actionBtn.textContent !== label) this.actionBtn.textContent = label;
+  }
+
+  takeAction(): boolean {
+    const a = this.actionEdge;
+    this.actionEdge = false;
+    return a;
   }
 
   takeMap(): boolean {

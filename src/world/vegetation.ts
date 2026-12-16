@@ -13,7 +13,27 @@ export interface TreeSpot {
   y: number;
   kind: 'broadleaf' | 'conifer' | 'bush' | 'fruit';
   scale: number;
+  /** Rotazione attorno all'asse verticale e allungamento verticale aggiuntivo. */
+  rot: number;
+  stretch: number;
+  /** Alberi grandi con pioli di legno sul tronco: ci si può arrampicare. */
+  climbable?: boolean;
 }
+
+/** Quota della cima rispetto alla base, coerente con makeGeometries(). */
+export function treeTop(s: TreeSpot): number {
+  const h = s.kind === 'broadleaf' ? 13.6 : s.kind === 'conifer' ? 14.75 : s.kind === 'fruit' ? 4.6 : 1.8;
+  return h * s.scale * s.stretch;
+}
+
+/** Quota da cui parte la chioma: fin lì arrivano i pioli. */
+export function crownBase(s: TreeSpot): number {
+  const h = s.kind === 'broadleaf' ? 5.4 : s.kind === 'conifer' ? 3.0 : 1.0;
+  return h * s.scale * s.stretch;
+}
+
+/** Quanti alberi scalabili al massimo, per le prestazioni dei pioli. */
+const MAX_CLIMBABLE = 250;
 
 /** Raggio del tronco (m) usato per le collisioni; i cespugli si attraversano. Coerente con makeParts(). */
 export function trunkRadius(s: TreeSpot): number {
@@ -83,10 +103,18 @@ export function placeTrees(hf: Heightfield, grid: CoverGrid, seed = 7): TreeSpot
         const pConifer = Math.min(0.95, Math.max(0.05, (y - 500) / 900));
         kind = rand() < pConifer ? 'conifer' : 'broadleaf';
       }
-      out.push({ x, z, y, kind, scale: 0.75 + rand() * 0.6 });
-      if (out.length >= MAX_TREES) return out;
+      const scale = 0.75 + rand() * 0.6;
+      const rot = rand() * Math.PI * 2;
+      const stretch = 0.85 + rand() * 0.35;
+      // solo alcuni dei più grandi
+      const climbable = (kind === 'broadleaf' || kind === 'conifer') && scale * stretch > 1.2 && rand() < 0.08;
+      out.push({ x, z, y, kind, scale, rot, stretch, climbable });
+      if (out.length >= MAX_TREES) break;
     }
+    if (out.length >= MAX_TREES) break;
   }
+  let n = 0;
+  for (const t of out) if (t.climbable && ++n > MAX_CLIMBABLE) t.climbable = false;
   return out;
 }
 
@@ -202,8 +230,8 @@ export class Vegetation {
         const ims = [new THREE.InstancedMesh(geos[kind].hi, mat, items.length), new THREE.InstancedMesh(geos[kind].lo, mat, items.length)];
         const rand = rng(seed++);
         items.forEach((s, i) => {
-          q.setFromAxisAngle(up, rand() * Math.PI * 2);
-          sc.set(s.scale, s.scale * (0.85 + rand() * 0.35), s.scale);
+          q.setFromAxisAngle(up, s.rot);
+          sc.set(s.scale, s.scale * s.stretch, s.scale);
           m.compose(v.set(s.x, s.y - 0.2, s.z), q, sc);
           // variazione di tinta e luminosità per albero
           col.setHSL(0.22 + (rand() - 0.5) * 0.1, rand() * 0.25, 0.78 + rand() * 0.2);
@@ -234,4 +262,37 @@ export class Vegetation {
       c.lo.visible = !near;
     }
   }
+}
+
+/** Lato del tronco su cui stanno i pioli (radianti, nel piano x-z). */
+export function stepsSide(s: TreeSpot): number {
+  return s.rot * 1.7 + 0.4;
+}
+
+/** Pioli di legno inchiodati al tronco degli alberi scalabili, in un'unica mesh. */
+export function makeClimbSteps(spots: TreeSpot[]): THREE.Mesh | null {
+  const plank = new THREE.BoxGeometry(0.46, 0.05, 0.1);
+  const parts: THREE.BufferGeometry[] = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const s of spots) {
+    if (!s.climbable) continue;
+    const a = stepsSide(s);
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    const r0 = trunkRadius(s);
+    const trunkH = (s.kind === 'broadleaf' ? 7 : 4) * s.scale * s.stretch;
+    const top = crownBase(s) + 1;
+    q.setFromAxisAngle(up, -a);
+    for (let h = 0.55; h < top; h += 0.42) {
+      const r = r0 * (1 - 0.3 * Math.min(1, h / trunkH)) + 0.04;
+      m.compose(new THREE.Vector3(s.x + dx * r, s.y - 0.2 + h, s.z + dz * r), q, new THREE.Vector3(1, 1, 1));
+      // la tavoletta è lunga lungo la tangente del tronco
+      parts.push(plank.clone().rotateY(Math.PI / 2).applyMatrix4(m));
+    }
+  }
+  if (!parts.length) return null;
+  const geo = mergeGeometries(parts, false)!;
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xa3824f }));
 }

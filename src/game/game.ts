@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { FAR_HALF, type WorldData } from '../data/worlddata';
-import { makeBuildings } from '../world/buildings';
+import { makeBuildings, type Enterable } from '../world/buildings';
 import { Clutter } from '../world/clutter';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
 import { OrienteeringMap } from '../world/omap';
+import { makeRoom } from '../world/room';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
-import { placeTrees, trunkRadius, Vegetation } from '../world/vegetation';
+import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
+import { floorName, nearestClimbable, nearestEnterable } from './interact';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
@@ -14,6 +16,20 @@ import { EYE_HEIGHT, Player, STAMINA_MAX, type Ground } from './player';
 import { Reachability } from './reachability';
 
 type Phase = 'idle' | 'fall' | 'ground' | 'paused' | 'review';
+
+/** Cosa sta facendo il giocatore a terra. */
+type Mode =
+  | { kind: 'walk' }
+  /** Salita (dir 1) o discesa (dir -1) lungo il tronco; t va da 0 (a terra) a 1 (in cima). */
+  | { kind: 'climb'; tree: TreeSpot; t: number; dir: 1 | -1; ax: number; az: number; base: number; top: number }
+  | { kind: 'tree'; tree: TreeSpot; ax: number; az: number; base: number; top: number }
+  | { kind: 'indoor'; b: Enterable; win: number; floor: number; y: number; armed: boolean };
+
+const CLIMB_UP = 1.5; // m/s
+const CLIMB_DOWN = 2.6; // m/s
+const CLIMB_COST = 2.4; // stamina per metro di salita
+const STAIRS_COST = 4; // stamina per piano salito
+const FLOOR_H = 3;
 
 export interface GameResult {
   found: boolean;
@@ -74,6 +90,10 @@ export class Game {
   private mapOpen = false;
   private mapEl = document.getElementById('omap')!;
   private mapCanvas = document.getElementById('omap-canvas') as HTMLCanvasElement;
+  private mode: Mode = { kind: 'walk' };
+  private climbTrees: TreeSpot[] = [];
+  private enterable: Enterable[] = [];
+  private room = makeRoom();
 
   private hud = {
     root: document.getElementById('hud')!,
@@ -83,6 +103,7 @@ export class Game {
     msg: document.getElementById('msg')!,
     stamina: document.getElementById('stamina')!,
     staminaFill: document.getElementById('stamina-fill')!,
+    prompt: document.getElementById('prompt')!,
   };
 
   constructor(
@@ -99,7 +120,7 @@ export class Game {
     const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x56603e, 1.5);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-0.6, 1, 0.45);
-    this.scene.add(hemi, sun, this.worldRoot);
+    this.scene.add(hemi, sun, this.worldRoot, this.room);
     this.camera.rotation.order = 'YXZ';
     canvas.addEventListener('click', () => {
       if (this.phase === 'ground') this.input.requestPointerLock();
@@ -122,6 +143,9 @@ export class Game {
         stamina: (v: number) => {
           if (this.player) this.player.stamina = v;
         },
+        climbables: () => this.climbTrees.map((t) => [t.x, t.z, stepsSide(t), trunkRadius(t)]),
+        enterables: () => this.enterable.map((b) => ({ floors: b.floors, windows: b.windows })),
+        mode: () => this.mode.kind,
       };
     }
     this.renderer.setAnimationLoop(() => this.frame());
@@ -130,6 +154,8 @@ export class Game {
   private setPhase(p: Phase): void {
     this.phase = p;
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
+    this.hud.prompt.classList.toggle('hidden', p !== 'ground');
+    if (p !== 'ground') this.input.touch.setAction(null);
     if (p !== 'ground') this.setMapOpen(false);
     this.input.touch.setMapButton(p === 'ground');
     // joypad virtuali solo durante il gioco attivo
@@ -171,8 +197,12 @@ export class Game {
     );
     this.vegetation = new Vegetation(trees, data.half);
     this.worldRoot.add(this.vegetation.group);
+    this.climbTrees = trees.filter((t) => t.climbable);
+    const steps = makeClimbSteps(this.climbTrees);
+    if (steps) this.worldRoot.add(steps);
     const b = makeBuildings(data.features, data.hf);
-    if (b) this.worldRoot.add(b);
+    this.enterable = b?.enterable ?? [];
+    if (b) this.worldRoot.add(b.group);
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
     this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius);
@@ -193,6 +223,8 @@ export class Game {
     this.clutter = null;
     this.reach = null;
     this.omap = null;
+    this.climbTrees = [];
+    this.enterable = [];
   }
 
   /** Nuova sfida: sceglie atterraggio e lanterna e avvia la caduta. */
@@ -205,6 +237,7 @@ export class Game {
       this.clutter.reset();
     }
     this.player = new Player(this.ground);
+    this.setMode({ kind: 'walk' });
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
     this.flag.position.set(tx, ty, tz);
@@ -389,10 +422,8 @@ export class Game {
 
   private updateGround(dt: number, inp: InputState): void {
     const p = this.player!;
-    // leggendo la mappa si cammina soltanto
-    p.update(dt, this.mapOpen ? { ...inp, run: false } : inp);
+    this.updateMode(dt, inp);
     this.elapsed += dt;
-    this.camera.position.set(p.x, p.y + p.bob, p.z);
     this.camera.rotation.set(p.pitch, p.yaw, 0);
     this.clutter?.update(p.x, p.z);
 
@@ -412,11 +443,130 @@ export class Game {
     const BOUNDARY = 'Confine dell’area di gioco';
     const BREATH = 'Senza fiato! Fermati a riprendere fiato…';
     if (p.exhausted) msg.textContent = BREATH;
-    else if (Math.hypot(p.x, p.z) > R - 15) msg.textContent = BOUNDARY;
+    else if (this.mode.kind === 'walk' && Math.hypot(p.x, p.z) > R - 15) msg.textContent = BOUNDARY;
     else if (msg.textContent === BOUNDARY || msg.textContent === BREATH) msg.textContent = '';
 
     const [tx, tz] = this.placement!.target;
-    if (Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);
+    if (this.mode.kind === 'walk' && Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);
+  }
+
+  private setMode(m: Mode): void {
+    this.mode = m;
+    this.room.visible = m.kind === 'indoor';
+  }
+
+  private prompt(text: string, touchLabel: string | null): void {
+    const t = this.input.touch;
+    // su touch c'è il pulsante: niente tasti nel testo
+    const shown = t.enabled ? text.replace(/E \/ X: /g, '') : text;
+    if (this.hud.prompt.textContent !== shown) this.hud.prompt.textContent = shown;
+    t.setAction(touchLabel);
+  }
+
+  /** Movimento a piedi, arrampicata e visita agli edifici; posiziona la camera. */
+  private updateMode(dt: number, inp: InputState): void {
+    const p = this.player!;
+    const m = this.mode;
+    const cam = this.camera;
+
+    if (m.kind === 'walk') {
+      // leggendo la mappa si cammina soltanto
+      p.update(dt, this.mapOpen ? { ...inp, run: false } : inp);
+      cam.position.set(p.x, p.y + p.bob, p.z);
+      const tree = nearestClimbable(this.climbTrees, p.x, p.z);
+      const bld = tree ? null : nearestEnterable(this.enterable, p.x, p.z);
+      if (tree) {
+        this.prompt('E / X: arrampicati sull’albero', 'Arrampicati');
+        if (inp.action) {
+          if (p.exhausted) return;
+          const a = stepsSide(tree);
+          const r = trunkRadius(tree) + 0.45;
+          const top = tree.y - 0.2 + Math.max(crownBase(tree) + 2, treeTop(tree) - 1);
+          this.setMode({ kind: 'climb', tree, t: 0, dir: 1, ax: tree.x + Math.cos(a) * r, az: tree.z + Math.sin(a) * r, base: p.y, top });
+        }
+      } else if (bld) {
+        this.prompt(`E / X: entra nell’edificio (${bld.floors} piani)`, 'Entra');
+        if (inp.action) {
+          let win = 0;
+          bld.windows.forEach((w, i) => {
+            const b = bld.windows[win];
+            if (Math.hypot(w.x - p.x, w.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z)) win = i;
+          });
+          this.setMode({ kind: 'indoor', b: bld, win, floor: 0, y: bld.ground + 0.15, armed: false });
+          this.faceWindow();
+        }
+      } else this.prompt('', null);
+      return;
+    }
+
+    p.look(inp);
+    if (m.kind === 'climb') {
+      const h = m.top - m.base;
+      // senza fiato ci si ferma aggrappati al tronco
+      if (!p.exhausted) {
+        const step = (dt * (m.dir > 0 ? CLIMB_UP : CLIMB_DOWN)) / h;
+        if (m.dir > 0) p.spend(step * h * CLIMB_COST);
+        else p.rest(dt);
+        m.t = Math.min(1, Math.max(0, m.t + m.dir * step));
+      } else p.rest(dt);
+      const k = Math.min(1, m.t / 0.12);
+      cam.position.set(p.x + (m.ax - p.x) * k, m.base + h * m.t, p.z + (m.az - p.z) * k);
+      this.prompt(m.dir > 0 ? 'Ti stai arrampicando…' : 'Stai scendendo…', null);
+      if (m.dir > 0 && m.t >= 1) this.setMode({ kind: 'tree', tree: m.tree, ax: m.ax, az: m.az, base: m.base, top: m.top });
+      else if (m.dir < 0 && m.t <= 0) this.setMode({ kind: 'walk' });
+      return;
+    }
+
+    p.rest(dt);
+    if (m.kind === 'tree') {
+      cam.position.set(m.ax, m.top + Math.sin(performance.now() / 900) * 0.04, m.az);
+      this.prompt(`In cima all’albero, a ${Math.round(m.top - m.base + 1.7)} m da terra · E / X: scendi`, 'Scendi');
+      if (inp.action) this.setMode({ ...m, kind: 'climb', t: 1, dir: -1 });
+      return;
+    }
+
+    // dentro un edificio
+    const b = m.b;
+    if (inp.action) {
+      this.setMode({ kind: 'walk' });
+      cam.position.set(p.x, p.y, p.z);
+      return;
+    }
+    const ax = Math.abs(inp.moveX);
+    const ay = Math.abs(inp.moveY);
+    if (ax < 0.3 && ay < 0.3) m.armed = true;
+    else if (m.armed && (ax > 0.6 || ay > 0.6)) {
+      m.armed = false;
+      if (ay >= ax) {
+        const up = inp.moveY > 0;
+        if (up && m.floor < b.floors - 1 && !p.exhausted) {
+          m.floor++;
+          p.spend(STAIRS_COST);
+        } else if (!up && m.floor > 0) m.floor--;
+      } else {
+        const n = b.windows.length;
+        m.win = (m.win + (inp.moveX > 0 ? 1 : n - 1)) % n;
+        this.faceWindow();
+      }
+    }
+    m.y += (b.ground + 0.15 + m.floor * FLOOR_H - m.y) * Math.min(1, dt * 5);
+    const w = b.windows[m.win];
+    this.room.position.set(w.x - w.nx * 0.08, m.y, w.z - w.nz * 0.08);
+    this.room.rotation.set(0, Math.atan2(-w.nx, -w.nz), 0);
+    cam.position.set(w.x - w.nx * 1.75, m.y + 1.6, w.z - w.nz * 1.75);
+    const keys = this.input.touch.enabled ? 'levetta sinistra' : '↑↓ / ←→';
+    this.prompt(
+      `${floorName(m.floor)} (${b.floors} piani) · finestra verso ${w.dir}\n${keys}: cambia piano / finestra · E / X: esci`,
+      'Esci',
+    );
+  }
+
+  /** Dentro un edificio: guarda fuori dalla finestra corrente. */
+  private faceWindow(): void {
+    if (this.mode.kind !== 'indoor') return;
+    const w = this.mode.b.windows[this.mode.win];
+    this.player!.yaw = Math.atan2(-w.nx, -w.nz);
+    this.player!.pitch = -0.05;
   }
 
   /** Vista dall'alto per l'analisi del percorso. */

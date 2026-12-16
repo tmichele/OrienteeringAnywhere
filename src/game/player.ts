@@ -86,9 +86,31 @@ export class Player {
     return this.ground.obstacles ? this.ground.obstacles.resolve(x, z, PLAYER_RADIUS) : [x, z];
   }
 
-  update(dt: number, inp: InputState): void {
+  /** Solo rotazione della visuale (su un albero, dentro un edificio). */
+  look(inp: InputState): void {
     this.yaw += inp.lookYaw;
     this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + inp.lookPitch));
+  }
+
+  /** Fermi: si recupera fiato. */
+  rest(dt: number): void {
+    this.setStamina(this.stamina - staminaRate('still', 0) * dt);
+    this.bob *= Math.max(0, 1 - dt * 8);
+  }
+
+  /** Consumo di stamina per uno sforzo (arrampicarsi, salire le scale). */
+  spend(amount: number): void {
+    this.setStamina(this.stamina - amount);
+  }
+
+  private setStamina(v: number): void {
+    this.stamina = Math.max(0, Math.min(STAMINA_MAX, v));
+    if (this.stamina <= 0) this.exhausted = true;
+    else if (this.exhausted && this.stamina >= STAMINA_RESUME) this.exhausted = false;
+  }
+
+  update(dt: number, inp: InputState): void {
+    this.look(inp);
 
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
@@ -132,9 +154,7 @@ export class Player {
 
     // stamina
     const state = moved > 0 ? (running ? 'run' : 'walk') : 'still';
-    this.stamina = Math.max(0, Math.min(STAMINA_MAX, this.stamina - staminaRate(state, this.grade) * dt));
-    if (this.stamina <= 0) this.exhausted = true;
-    else if (this.exhausted && this.stamina >= STAMINA_RESUME) this.exhausted = false;
+    this.setStamina(this.stamina - staminaRate(state, this.grade) * dt);
 
     // oscillazione della testa camminando, affanno quando si è senza fiato
     this.bobPhase += moved * (running ? 1.6 : 2.2);

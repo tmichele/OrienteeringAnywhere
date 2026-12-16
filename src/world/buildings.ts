@@ -172,8 +172,70 @@ function parseColor(str: string | undefined, fallback: number): THREE.Color {
   return c;
 }
 
+/** Una finestra da cui affacciarsi: centro sul muro e normale verso l'esterno. */
+export interface WindowSpot {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  /** Punto cardinale verso cui guarda. */
+  dir: string;
+}
+
+/** Edificio a più piani in cui si può entrare. */
+export interface Enterable {
+  outer: Pt[];
+  ground: number;
+  floors: number;
+  windows: WindowSpot[];
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Numero di piani di un edificio dalla quota della gronda (3 m a piano). */
+export function floorsOf(info: BuildingInfo): number {
+  return Math.max(1, Math.floor((info.eave + 0.5) / 3));
+}
+
+const DIRS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
+
+/** Punto cardinale di una direzione nel piano (x = est, z = sud). */
+export function cardinal(nx: number, nz: number): string {
+  const ang = Math.atan2(nx, -nz); // 0 = nord, π/2 = est
+  const k = Math.round((ang / (Math.PI * 2)) * 8);
+  return DIRS[((k % 8) + 8) % 8];
+}
+
+/**
+ * Finestre da cui affacciarsi: per ognuno dei quattro lati (rispetto ai punti cardinali)
+ * il muro esterno più lungo, al suo centro. Ring con area negativa (muri verso l'esterno).
+ */
+export function windowSpots(outer: Pt[]): WindowSpot[] {
+  const best: (WindowSpot & { len: number })[] = [];
+  for (let i = 0; i < outer.length; i++) {
+    const [x1, z1] = outer[i];
+    const [x2, z2] = outer[(i + 1) % outer.length];
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 2) continue;
+    const nx = -(z2 - z1) / len;
+    const nz = (x2 - x1) / len;
+    const side = ((Math.round(Math.atan2(nx, -nz) / (Math.PI / 2)) % 4) + 4) % 4;
+    if (!best[side] || best[side].len < len)
+      best[side] = { x: (x1 + x2) / 2, z: (z1 + z2) / 2, nx, nz, dir: cardinal(nx, nz), len };
+  }
+  return best.filter(Boolean).map(({ len: _len, ...w }) => w);
+}
+
+export interface Buildings {
+  group: THREE.Group;
+  enterable: Enterable[];
+}
+
 /** Costruisce tutti gli edifici: muri con finestre, porte e tetti. */
-export function makeBuildings(features: Feature[], hf: Heightfield): THREE.Group | null {
+export function makeBuildings(features: Feature[], hf: Heightfield): Buildings | null {
+  const enterable: Enterable[] = [];
   const walls = new Map<BuildingStyle, MeshBuilder>();
   const roofsTiled = new MeshBuilder();
   const roofsFlat = new MeshBuilder();
@@ -207,6 +269,19 @@ export function makeBuildings(features: Feature[], hf: Heightfield): THREE.Group
     const wallColor = parseColor(info.wallColor, WALLS[style][Math.floor(h1 * WALLS[style].length)]);
     const [tw, th] = FACADE_TILE[style];
     const wb = wall(style);
+
+    const floors = floorsOf(info);
+    if (floors >= 2 && (style === 'house' || style === 'block')) {
+      const windows = windowSpots(outer);
+      if (windows.length) {
+        const xs = outer.map((p) => p[0]);
+        const zs = outer.map((p) => p[1]);
+        enterable.push({
+          outer, ground, floors, windows,
+          minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
+        });
+      }
+    }
 
     // muri (anche verso i cortili interni)
     const addWalls = (ring: Pt[], top: number) => {
@@ -363,5 +438,5 @@ export function makeBuildings(features: Feature[], hf: Heightfield): THREE.Group
     const mat = new THREE.MeshLambertMaterial({ map: makeDoorTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     group.add(new THREE.Mesh(d, mat));
   }
-  return group.children.length ? group : null;
+  return group.children.length ? { group, enterable } : null;
 }
