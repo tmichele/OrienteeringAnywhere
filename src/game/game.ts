@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FAR_HALF, type WorldData } from '../data/worlddata';
-import { makeBuildings, type Enterable } from '../world/buildings';
+import { makeBuildings, type BuildingRef, type Enterable } from '../world/buildings';
+import { Waypoints } from '../world/waypoints';
 import { Clutter } from '../world/clutter';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
@@ -10,7 +11,10 @@ import { Weather } from '../world/weather';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
+import { rayTerrain } from './aim';
 import { BINO_ZOOM, BinocularsView, handShake } from './binoculars';
+import { MapView } from './mapview';
+import { pointInRing, type Landmark } from './pins';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
@@ -93,7 +97,12 @@ export class Game {
   private omap: OrienteeringMap | null = null;
   private mapOpen = false;
   private mapEl = document.getElementById('omap')!;
-  private mapCanvas = document.getElementById('omap-canvas') as HTMLCanvasElement;
+  private mapView = new MapView();
+  private waypoints = new Waypoints();
+  private buildingRefs: BuildingRef[] = [];
+  private buildingGroup: THREE.Object3D | null = null;
+  private flashTimer = 0;
+  private raycaster = new THREE.Raycaster();
   private mode: Mode = { kind: 'walk' };
   private climbTrees: TreeSpot[] = [];
   private enterable: Enterable[] = [];
@@ -113,6 +122,7 @@ export class Game {
     stamina: document.getElementById('stamina')!,
     staminaFill: document.getElementById('stamina-fill')!,
     prompt: document.getElementById('prompt')!,
+    reticle: document.getElementById('reticle')!,
   };
 
   constructor(
@@ -131,14 +141,15 @@ export class Game {
     sun.position.set(-0.6, 1, 0.45);
     this.sunLight = sun;
     this.weather = new Weather(sun.position);
-    this.scene.add(hemi, sun, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun);
+    this.scene.add(hemi, sun, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun, this.waypoints.group);
     this.camera.rotation.order = 'YXZ';
     canvas.addEventListener('click', () => {
       if (this.phase === 'ground') this.input.requestPointerLock();
     });
     // Esc con il mouse catturato: il browser rilascia il puntatore senza inviare il tasto
     document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && this.phase === 'ground') this.pause();
+      // (con la mappa aperta il puntatore è rilasciato apposta, per usare la lente)
+      if (!document.pointerLockElement && this.phase === 'ground' && !this.mapOpen) this.pause();
     });
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -157,6 +168,16 @@ export class Game {
         climbables: () => this.climbTrees.map((t) => [t.x, t.z, stepsSide(t), trunkRadius(t), t.kind]),
         enterables: () => this.enterable.map((b) => ({ floors: b.floors, windows: b.windows })),
         mode: () => this.mode.kind,
+        mapClient: (x: number, z: number) => {
+          if (!this.omap) return null;
+          const c = document.getElementById('omap-canvas')!.getBoundingClientRect();
+          const [px, py] = this.omap.toPx(x, z);
+          const n = this.omap.base.width;
+          return [c.left + (px / n) * c.width, c.top + (py / n) * c.height];
+        },
+        buildings: () => this.buildingRefs.map((r) => [r.cx, r.cz]),
+        pins: () => this.mapView.pins.map((p) => p.label + ':' + p.kind),
+        waypoints: () => this.waypoints.items.map((w) => w.n + ':' + w.kind),
         look: (yaw: number, pitch: number) => {
           if (this.player) Object.assign(this.player, { yaw, pitch });
         },
@@ -170,6 +191,7 @@ export class Game {
     this.phase = p;
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
     this.hud.prompt.classList.toggle('hidden', p !== 'ground');
+    this.hud.reticle.classList.toggle('hidden', p !== 'ground' || this.mapOpen);
     if (p !== 'ground') this.input.touch.setAction(null);
     if (p !== 'ground') {
       this.setMapOpen(false);
@@ -195,6 +217,66 @@ export class Game {
     (this.scene.fog as THREE.Fog).color.copy(this.sky);
   }
 
+  /** Messaggio breve al centro in basso. */
+  private flash(text: string, ms = 2200): void {
+    const msg = this.hud.msg;
+    msg.classList.remove('top');
+    msg.textContent = text;
+    clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => {
+      if (msg.textContent === text) msg.textContent = '';
+    }, ms);
+  }
+
+  /**
+   * Segnaposto nel mondo: sulla casa o sull'albero al centro dello schermo (anche col binocolo).
+   * Se quell'oggetto ha già un segnaposto, lo toglie.
+   */
+  private markAim(): void {
+    if (!this.world || this.mode.kind === 'climb') return;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const o = cam.position;
+    const d = cam.getWorldDirection(new THREE.Vector3());
+    const hf = this.world.hf;
+    const far = rayTerrain((x, z) => hf.heightAt(x, z), [o.x, o.y, o.z], [d.x, d.y, d.z], 3000) ?? 3000;
+    this.raycaster.set(o, d);
+    this.raycaster.near = this.mode.kind === 'indoor' ? 2 : 0.3; // dalla finestra: non la stanza
+    this.raycaster.far = far + 0.5;
+    const targets: THREE.Object3D[] = [...(this.vegetation?.pickables ?? [])];
+    if (this.buildingGroup) targets.push(this.buildingGroup);
+    const hit = this.raycaster.intersectObjects(targets, true)[0];
+    let anchor: { x: number; y: number; z: number; kind: 'casa' | 'albero' } | null = null;
+    if (hit && hit.instanceId !== undefined && hit.object.userData.spots) {
+      const t = (hit.object.userData.spots as TreeSpot[])[hit.instanceId];
+      anchor = { x: t.x, y: t.y - 0.2 + treeTop(t), z: t.z, kind: 'albero' };
+    } else if (hit) {
+      // la casa colpita: quella che contiene il punto appena oltre la superficie
+      const px = hit.point.x + d.x * 0.3;
+      const pz = hit.point.z + d.z * 0.3;
+      const b =
+        this.buildingRefs.find((r) => px >= r.minX && px <= r.maxX && pz >= r.minZ && pz <= r.maxZ && pointInRing(px, pz, r.outer)) ??
+        this.buildingRefs.reduce<BuildingRef | null>((best, r) => {
+          const dd = Math.hypot(r.cx - px, r.cz - pz);
+          return dd < 25 && (!best || dd < Math.hypot(best.cx - px, best.cz - pz)) ? r : best;
+        }, null);
+      if (b) anchor = { x: b.cx, y: b.top, z: b.cz, kind: 'casa' };
+    }
+    if (!anchor) {
+      this.flash('Punta il mirino su una casa o un albero');
+      return;
+    }
+    const existing = this.waypoints.find(anchor.x, anchor.z);
+    if (existing) {
+      this.waypoints.remove(existing);
+      this.flash(`Segnaposto ${existing.n} tolto`);
+      return;
+    }
+    const w = this.waypoints.add(anchor.x, anchor.y, anchor.z, anchor.kind);
+    this.weather.shadeMaterial((w.obj.children[0] as THREE.Mesh).material as THREE.Material);
+    this.flash(`Segnaposto ${w.n} ${anchor.kind === 'casa' ? 'sulla casa' : 'sull’albero'}`);
+  }
+
   /** Alza o abbassa il binocolo (solo a terra, non mentre ci si arrampica). */
   private setBino(on: boolean): void {
     this.bino = on && this.phase === 'ground' && this.mode.kind !== 'climb';
@@ -204,9 +286,16 @@ export class Game {
 
   /** Apre o chiude la mappa da orienteering (solo a terra). */
   private setMapOpen(open: boolean): void {
+    const was = this.mapOpen;
     this.mapOpen = open && !!this.omap;
     if (this.mapOpen && this.bino) this.setBino(false);
     this.mapEl.classList.toggle('hidden', !this.mapOpen);
+    this.mapView.setVisible(this.mapOpen);
+    this.input.touch.setMapMode(this.mapOpen);
+    this.hud.reticle.classList.toggle('hidden', this.mapOpen || this.phase !== 'ground');
+    // il mouse serve per la lente; chiusa la mappa torna a guidare la visuale
+    if (this.mapOpen && !was) this.input.releasePointerLock();
+    else if (!this.mapOpen && was && this.phase === 'ground') this.input.requestPointerLock();
   }
 
   private resize(): void {
@@ -238,11 +327,14 @@ export class Game {
     );
     this.vegetation = new Vegetation(trees, data.half);
     this.worldRoot.add(this.vegetation.group);
-    this.climbTrees = trees.filter((t) => t.climbable);
+    // gli alberi scalabili fuori dall'area di gioco non si possono raggiungere: niente simboli né prompt
+    this.climbTrees = trees.filter((t) => t.climbable && Math.hypot(t.x, t.z) < data.area.radius - 2);
     const steps = makeClimbSteps(this.climbTrees);
     if (steps) this.worldRoot.add(steps);
     const b = makeBuildings(data.features, data.hf);
     this.enterable = b?.enterable ?? [];
+    this.buildingRefs = b?.all ?? [];
+    this.buildingGroup = b?.group ?? null;
     if (b) this.worldRoot.add(b.group);
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
@@ -252,7 +344,12 @@ export class Game {
       if (!mats) return;
       for (const m of Array.isArray(mats) ? mats : [mats]) if (m instanceof THREE.MeshLambertMaterial) this.weather.shadeMaterial(m);
     });
-    this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius);
+    this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius, this.climbTrees);
+    const landmarks: Landmark[] = [
+      ...this.buildingRefs.map((r) => ({ x: r.cx, z: r.cz, kind: 'casa' as const, ring: r.outer })),
+      ...this.climbTrees.map((t) => ({ x: t.x, z: t.z, kind: 'albero' as const })),
+    ];
+    this.mapView.setMap(this.omap, landmarks);
     document.getElementById('omap-interval')!.textContent = `${String(this.omap.interval).replace('.', ',')} m`;
   }
 
@@ -270,6 +367,10 @@ export class Game {
     this.clutter = null;
     this.reach = null;
     this.omap = null;
+    this.mapView.setMap(null, []);
+    this.waypoints.clear();
+    this.buildingRefs = [];
+    this.buildingGroup = null;
     this.climbTrees = [];
     this.enterable = [];
   }
@@ -289,7 +390,8 @@ export class Game {
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
     this.flag.position.set(tx, ty, tz);
-    this.omap?.draw(this.mapCanvas, tx, tz);
+    this.mapView.setTarget(tx, tz);
+    this.waypoints.clear();
     this.beacon.group.position.set(tx, ty, tz);
     this.beacon.group.visible = true;
     if (this.boundary) this.boundary.visible = true;
@@ -381,6 +483,15 @@ export class Game {
     else if (inp.confirm && (this.phase === 'idle' || this.phase === 'review')) this.hooks.onConfirm?.(this.phase);
     else if (inp.map && this.phase === 'ground') this.setMapOpen(!this.mapOpen);
     if (inp.bino && this.phase === 'ground') this.setBino(!this.bino);
+    if (this.phase === 'ground' && this.mapOpen) {
+      // mappa aperta: levetta destra = lente, croce = zoom, Segna = segnaposto sulla mappa
+      this.mapView.moveLens(inp.stickRX * dt * 0.35, inp.stickRY * dt * 0.35);
+      if (inp.zoom) this.mapView.changeZoom(inp.zoom);
+      if (inp.mark) {
+        const pin = this.mapView.pinAtLens();
+        if (pin) this.flash(`Segnaposto ${pin.label} ${pin.kind === 'punto' ? 'sulla mappa' : pin.kind === 'casa' ? 'sulla casa' : 'sull’albero'}`);
+      }
+    } else if (inp.mark && this.phase === 'ground') this.markAim();
 
     if (this.phase === 'fall') this.updateFall(dt, inp);
     else if (this.phase === 'ground') this.updateGround(dt, inp);
@@ -392,6 +503,7 @@ export class Game {
       this.vegetation?.updateLod(this.camera.position, Math.min(2.5, VFOV / this.camera.fov));
       waterTime.value = now / 1000;
       this.updateWeather(now / 1000, dt);
+      this.waypoints.update(this.camera.fov / VFOV);
       this.drawCompass();
     }
     this.renderer.render(this.scene, this.camera);
@@ -475,6 +587,8 @@ export class Game {
     const p = this.player!;
     // binocolo: si sta fermi e la visuale gira più lentamente, in proporzione all'ingrandimento
     const zoom = this.camera.fov / VFOV;
+    // con la mappa aperta la levetta destra muove la lente, non la visuale
+    if (this.mapOpen) inp = { ...inp, lookYaw: 0, lookPitch: 0 };
     if (this.bino)
       inp = { ...inp, moveX: 0, moveY: 0, run: false, lookYaw: inp.lookYaw * zoom, lookPitch: inp.lookPitch * zoom };
     this.updateMode(dt, inp);

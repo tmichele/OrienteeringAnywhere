@@ -28,6 +28,13 @@ affacciarsi alle finestre di ogni lato per capire dove ci si trova. Arrampicarsi
 riconoscere da lontano case, radure e colline da confrontare con la mappa. Mentre lo si usa si sta fermi;
 funziona anche dalla cima degli alberi e dalle finestre.
 
+**Segnaposto e lente:** punta col mirino una casa o un albero (anche col binocolo, dalla cima di un albero
+o da una finestra) e premi Q / RB / «Segna»: sopra compare un palo con bandierina e un numero visibile da
+lontano; ripeti sullo stesso oggetto per toglierlo. Sulla mappa una lente d'ingrandimento (2–6×) segue
+mouse, dito o levetta destra; con un clic o un tocco su una casa o su un albero scalabile (i cerchi verdi)
+metti un segnaposto con una lettera. I segnaposto della mappa e quelli del mondo sono indipendenti: la
+mappa continua a non mostrare dove sei.
+
 **Meteo:** a ogni partita il tempo cambia (sereno, poco nuvoloso, variabile, nuvoloso) con un vento di
 direzione e forza casuali. Le nuvole attraversano il cielo e le loro ombre scorrono su colline, boschi e
 case; quando una nuvola copre il sole sopra di te la luce cala e il cielo si fa più grigio. Il meteo
@@ -46,6 +53,8 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Mappa | Y o Back | M o Tab |
 | Arrampicarsi / entrare / uscire | X | E |
 | Binocolo | LB (tenuto) | tasto destro del mouse (tenuto) o B |
+| Segnaposto (casa o albero nel mirino; sulla mappa: al centro della lente) | RB | Q |
+| Lente sulla mappa: muovere / zoom | levetta destra / croce su-giù | mouse / rotella o + − |
 | Dentro un edificio: piano su/giù, finestra | levetta sinistra | frecce / W A S D |
 | Pausa | Start | Esc o P |
 

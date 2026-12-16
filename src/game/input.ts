@@ -4,8 +4,8 @@ import { TouchControls } from './touch';
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
- * A / grilletto destro = correre, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, Start = pausa, A = conferma nei menu.
- * Tastiera: WASD o frecce, Shift = correre, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * A / grilletto destro = correre, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, RB = segnaposto, croce su/giù = zoom della lente, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, Q = segnaposto, + / - = zoom della lente, mouse = guardare (clic per catturarlo), Esc/P = pausa.
  * Touch: joypad virtuali sullo schermo (vedi touch.ts).
  */
 export interface InputState {
@@ -21,6 +21,12 @@ export interface InputState {
   map: boolean; // premuto in questo fotogramma: apre/chiude la mappa
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
   bino: boolean; // in questo fotogramma il binocolo va alzato o abbassato
+  mark: boolean; // premuto in questo fotogramma: segnaposto (nel mondo o sulla mappa)
+  /** Zoom della lente sulla mappa: +1, -1 o 0 (premuto in questo fotogramma). */
+  zoom: number;
+  /** Levetta destra del joypad (sposta la lente quando la mappa è aperta). */
+  stickRX: number;
+  stickRY: number;
   gamepadName: string | null;
 }
 
@@ -45,6 +51,8 @@ export class Input {
   private keyMapEdge = false;
   private keyActionEdge = false;
   private binoEdge = false;
+  private markEdge = false;
+  private zoomEdge = 0;
   readonly touch = new TouchControls();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -57,6 +65,9 @@ export class Input {
       if (e.code === 'KeyM' || e.code === 'Tab') this.keyMapEdge = true;
       if (e.code === 'KeyE' || e.code === 'KeyF') this.keyActionEdge = true;
       if (e.code === 'KeyB') this.binoEdge = true;
+      if (e.code === 'KeyQ') this.markEdge = true;
+      if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'BracketRight') this.zoomEdge = 1;
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'Slash') this.zoomEdge = -1;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     // tasto destro tenuto premuto = binocolo
@@ -103,7 +114,12 @@ export class Input {
     let map = this.keyMapEdge;
     let action = this.keyActionEdge;
     let bino = this.binoEdge;
-    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = false;
+    let mark = this.markEdge;
+    let zoom = this.zoomEdge;
+    let stickRX = 0;
+    let stickRY = 0;
+    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = this.markEdge = false;
+    this.zoomEdge = 0;
 
     const gp = this.gamepad();
     if (gp) {
@@ -125,6 +141,11 @@ export class Input {
       // LB tenuto premuto: alza alla pressione, abbassa al rilascio
       const lb = pressed(4);
       if (lb !== !!this.prevButtons[4]) bino = !bino;
+      mark ||= edge(5);
+      if (edge(12)) zoom = 1;
+      if (edge(13)) zoom = -1;
+      stickRX = rx;
+      stickRY = ry;
       this.prevButtons = gp.buttons.map((b) => b.pressed);
     }
 
@@ -140,12 +161,13 @@ export class Input {
     map ||= t.takeMap();
     action ||= t.takeAction();
     bino ||= t.takeBino();
+    mark ||= t.takeMark();
 
     const m = Math.hypot(mx, my);
     if (m > 1) {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, action, bino, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, action, bino, mark, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
   }
 }

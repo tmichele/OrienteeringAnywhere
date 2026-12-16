@@ -264,6 +264,29 @@ details summary {
   bottom: auto;
 }
 
+#reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
+}
+
+#reticle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 2px;
+  margin: -1px 0 0 -1px;
+  background: #fff;
+}
+
 #prompt {
   position: absolute;
   bottom: 46px;
@@ -374,7 +397,24 @@ details summary {
   position: relative;
 }
 
+.omap-mapbox {
+  position: relative;
+}
+
+#omap-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 220px;
+  height: 220px;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
 #omap-canvas {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
   display: block;
   width: min(calc(100vh - 110px), calc(100vw - 230px));
   height: auto;
@@ -403,6 +443,27 @@ details summary {
   height: 5px;
   vertical-align: 2px;
   border: none;
+}
+
+.omap-legend i.tree {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #2f9e2f;
+  border: 2px solid #145214;
+  margin-left: 5px;
+  margin-right: 12px;
+}
+
+.omap-legend i.pin {
+  width: 14px;
+  height: 14px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #f26a1b;
+  border: 2px solid #7a2e06;
+  margin-left: 5px;
+  margin-right: 11px;
 }
 
 .omap-legend i.ring {
@@ -582,4 +643,29 @@ dd {
   font-weight: 700;
   background: rgba(0, 0, 0, 0.35);
   border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.touch-mark {
+  position: absolute;
+  top: 214px;
+  left: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+/* mappa aperta su touch: i tocchi vanno alla mappa, restano solo i pulsanti */
+#touch.map-mode {
+  pointer-events: none;
+}
+
+#touch.map-mode .touch-stick {
+  display: none;
+}
+
+#touch.map-mode button {
+  pointer-events: auto;
 }

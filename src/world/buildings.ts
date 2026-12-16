@@ -228,14 +228,28 @@ export function windowSpots(outer: Pt[]): WindowSpot[] {
   return best.filter(Boolean).map(({ len: _len, ...w }) => w);
 }
 
+/** Ogni edificio, per segnaposto e mira: contorno, centro e quota del colmo (circa). */
+export interface BuildingRef {
+  outer: Pt[];
+  cx: number;
+  cz: number;
+  top: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export interface Buildings {
   group: THREE.Group;
   enterable: Enterable[];
+  all: BuildingRef[];
 }
 
 /** Costruisce tutti gli edifici: muri con finestre, porte e tetti. */
 export function makeBuildings(features: Feature[], hf: Heightfield): Buildings | null {
   const enterable: Enterable[] = [];
+  const all: BuildingRef[] = [];
   const walls = new Map<BuildingStyle, MeshBuilder>();
   const roofsTiled = new MeshBuilder();
   const roofsFlat = new MeshBuilder();
@@ -270,6 +284,13 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
     const [tw, th] = FACADE_TILE[style];
     const wb = wall(style);
 
+    {
+      const xs = outer.map((p) => p[0]);
+      const zs = outer.map((p) => p[1]);
+      const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const cz = zs.reduce((a, b) => a + b, 0) / zs.length;
+      all.push({ outer, cx, cz, top: eaveY + 2.5, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) });
+    }
     const floors = floorsOf(info);
     if (floors >= 2 && (style === 'house' || style === 'block')) {
       const windows = windowSpots(outer);
@@ -438,5 +459,5 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
     const mat = new THREE.MeshLambertMaterial({ map: makeDoorTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     group.add(new THREE.Mesh(d, mat));
   }
-  return group.children.length ? { group, enterable } : null;
+  return group.children.length ? { group, enterable, all } : null;
 }

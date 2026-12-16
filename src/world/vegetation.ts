@@ -270,6 +270,8 @@ interface Chunk {
 export class Vegetation {
   readonly group = new THREE.Group();
   private chunks: Chunk[] = [];
+  /** Mesh semplificate da usare per la mira (raycast): userData.spots = alberi delle istanze. */
+  readonly pickables: THREE.InstancedMesh[] = [];
 
   constructor(spots: TreeSpot[], half: number) {
     this.group.name = 'vegetation';
@@ -311,6 +313,8 @@ export class Vegetation {
       for (const { geo, items } of variants) {
         if (!items.length) continue;
         const ims = [new THREE.InstancedMesh(geo.hi, mat, items.length), new THREE.InstancedMesh(geo.lo, mat, items.length)];
+        ims[1].userData.spots = items;
+        this.pickables.push(ims[1]);
         const rand = rng(seed++);
         items.forEach((s, i) => {
           q.setFromAxisAngle(up, s.rot);

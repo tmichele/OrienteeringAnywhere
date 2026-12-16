@@ -202,15 +202,27 @@ export function renderMapRaster(grid: CoverGrid, hf: Heightfield, half: number, 
 }
 
 const PURPLE = '#b4229c';
+const TREE_GREEN = '#2f9e2f';
+
+/** Segnaposto messo dal giocatore sulla mappa. */
+export interface MapPin {
+  x: number;
+  z: number;
+  /** Lettera mostrata sul segnaposto. */
+  label: string;
+  /** A cosa è agganciato. */
+  kind: 'casa' | 'albero' | 'punto';
+}
 
 /** Mappa di base pronta da mostrare: raster + linee del nord, confine e scala. */
 export class OrienteeringMap {
   readonly base: HTMLCanvasElement;
   readonly interval: number;
-  private readonly mpp: number;
-  private readonly half: number;
+  readonly mpp: number;
+  readonly half: number;
 
-  constructor(grid: CoverGrid, hf: Heightfield, half: number, radius: number) {
+  /** trees: alberi scalabili, segnati come "albero isolato importante" (cerchio verde). */
+  constructor(grid: CoverGrid, hf: Heightfield, half: number, radius: number, trees: { x: number; z: number }[] = []) {
     const size = Math.min(1600, grid.size);
     const r = renderMapRaster(grid, hf, half, size);
     this.interval = r.interval;
@@ -222,6 +234,20 @@ export class OrienteeringMap {
     g.putImageData(new ImageData(r.rgba as Uint8ClampedArray<ArrayBuffer>, size, size), 0, 0);
     const px = (m: number) => m / r.mpp;
     const cx = size / 2;
+
+    // alberi scalabili: cerchio verde pieno con bordo scuro
+    const tr = Math.max(size / 260, 3.5 / r.mpp);
+    for (const t of trees) {
+      const x = (t.x + half) / r.mpp;
+      const y = (t.z + half) / r.mpp;
+      g.beginPath();
+      g.arc(x, y, tr, 0, Math.PI * 2);
+      g.fillStyle = TREE_GREEN;
+      g.fill();
+      g.lineWidth = Math.max(1, tr * 0.35);
+      g.strokeStyle = '#145214';
+      g.stroke();
+    }
 
     // linee del nord ogni 250 m
     g.strokeStyle = 'rgba(0, 80, 200, 0.75)';
@@ -287,8 +313,17 @@ export class OrienteeringMap {
     this.base = cv;
   }
 
-  /** Disegna la mappa con il cerchio della lanterna in (tx, tz). */
-  draw(target: HTMLCanvasElement, tx: number, tz: number): void {
+  /** Da coordinate del mondo a pixel della mappa, e viceversa. */
+  toPx(x: number, z: number): [number, number] {
+    return [(x + this.half) / this.mpp, (z + this.half) / this.mpp];
+  }
+
+  toWorld(px: number, py: number): [number, number] {
+    return [px * this.mpp - this.half, py * this.mpp - this.half];
+  }
+
+  /** Disegna la mappa con il cerchio della lanterna in (tx, tz) e i segnaposto. */
+  draw(target: HTMLCanvasElement, tx: number, tz: number, pins: MapPin[] = []): void {
     const size = this.base.width;
     if (target.width !== size) target.width = target.height = size;
     const g = target.getContext('2d')!;
@@ -307,5 +342,30 @@ export class OrienteeringMap {
     g.textAlign = 'left';
     g.textBaseline = 'bottom';
     g.fillText('1', x + r * 0.85, y - r * 0.6);
+    for (const p of pins) this.drawPin(g, p);
+  }
+
+  /** Segnaposto a goccia arancione con la lettera, la punta sul punto segnato. */
+  private drawPin(g: CanvasRenderingContext2D, p: MapPin): void {
+    const [x, y] = this.toPx(p.x, p.z);
+    const s = this.base.width / 60; // raggio della testa
+    g.save();
+    g.translate(x, y);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.bezierCurveTo(-s * 0.35, -s * 0.9, -s, -s * 1.2, -s, -s * 1.9);
+    g.arc(0, -s * 1.9, s, Math.PI, 0);
+    g.bezierCurveTo(s, -s * 1.2, s * 0.35, -s * 0.9, 0, 0);
+    g.fillStyle = '#f26a1b';
+    g.fill();
+    g.lineWidth = Math.max(1.5, s * 0.14);
+    g.strokeStyle = '#7a2e06';
+    g.stroke();
+    g.fillStyle = '#fff';
+    g.font = `bold ${Math.round(s * 1.25)}px system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(p.label, 0, -s * 1.85);
+    g.restore();
   }
 }

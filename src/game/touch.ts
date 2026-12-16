@@ -103,6 +103,8 @@ export class TouchControls {
   private actionEdge = false;
   private binoEdge = false;
   private binoBtn: HTMLButtonElement;
+  private markEdge = false;
+  private markBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
   /** true se lo schermo è touch (o forzato con ?touch=1). */
   readonly enabled: boolean;
@@ -145,6 +147,15 @@ export class TouchControls {
       this.binoEdge = true;
     });
     this.root.appendChild(this.binoBtn);
+    this.markBtn = document.createElement('button');
+    this.markBtn.className = 'touch-mark';
+    this.markBtn.setAttribute('aria-label', 'Segna');
+    this.markBtn.textContent = 'Segna';
+    this.markBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.markEdge = true;
+    });
+    this.root.appendChild(this.markBtn);
     this.actionBtn = document.createElement('button');
     this.actionBtn.className = 'touch-action hidden';
     this.actionBtn.addEventListener('pointerdown', (e) => {
@@ -200,6 +211,25 @@ export class TouchControls {
   setMapButton(v: boolean): void {
     this.mapBtn.classList.toggle('hidden', !v);
     this.binoBtn.classList.toggle('hidden', !v);
+    this.markBtn.classList.toggle('hidden', !v);
+  }
+
+  /**
+   * Mappa aperta: le levette si fermano e i tocchi passano alla mappa (lente e segnaposto);
+   * restano attivi solo i pulsanti.
+   */
+  setMapMode(on: boolean): void {
+    this.root.classList.toggle('map-mode', on);
+    if (on) {
+      this.left.end();
+      this.right.end();
+    }
+  }
+
+  takeMark(): boolean {
+    const m = this.markEdge;
+    this.markEdge = false;
+    return m;
   }
 
   takeBino(): boolean {
