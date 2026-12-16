@@ -57,16 +57,19 @@ describe('CoverGrid', () => {
     for (let t = -38; t <= 38; t += 1) expect(g2.at(t, t)).toBe(Cover.PATH);
   });
 
-  it('dipinge per priorità: la strada passa sopra il fiume (ponte)', () => {
+  it('dipinge per priorità: il fiume interrompe la strada, il ponte passa sopra', () => {
     const fs: Feature[] = [
-      { kind: 'line', cover: Cover.ROAD, width: 6, pts: [[0, -40], [0, 40]] },
+      { kind: 'line', cover: Cover.ROAD, width: 6, pts: [[0, -40], [0, 40]], bridge: true },
       { kind: 'line', cover: Cover.WATER, width: 10, pts: [[-40, 0], [40, 0]] },
+      { kind: 'line', cover: Cover.ROAD, width: 6, pts: [[-30, -40], [-30, 40]] },
       { kind: 'area', cover: Cover.FOREST, rings: [[[-50, -50], [50, -50], [50, 50], [-50, 50]]] },
     ];
-    expect(sortFeatures(fs).map((f) => f.cover)).toEqual([Cover.FOREST, Cover.WATER, Cover.ROAD]);
+    expect(sortFeatures(fs).map((f) => f.cover)).toEqual([Cover.FOREST, Cover.ROAD, Cover.WATER, Cover.ROAD]);
     const g = new CoverGrid(100, 50);
     g.paint(fs);
     expect(g.at(0, 0)).toBe(Cover.ROAD);
+    expect(g.at(-30, 0)).toBe(Cover.WATER);
+    expect(g.at(-30, 20)).toBe(Cover.ROAD);
     expect(g.at(20, 0)).toBe(Cover.WATER);
     expect(g.at(20, 20)).toBe(Cover.FOREST);
   });

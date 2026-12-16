@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { COVER_INFO } from '../data/landcover';
-import type { WorldData } from '../data/worlddata';
+import { FAR_HALF, type WorldData } from '../data/worlddata';
 import { makeBuildings } from '../world/buildings';
+import { Clutter } from '../world/clutter';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
-import { makeTerrainMesh } from '../world/terrain';
+import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { placeTrees, trunkRadius, Vegetation } from '../world/vegetation';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
 import { EYE_HEIGHT, Player, type Ground } from './player';
+import { Reachability } from './reachability';
 
 type Phase = 'idle' | 'fall' | 'ground' | 'paused' | 'review';
 
@@ -31,6 +32,10 @@ export interface GameHooks {
 const SKY = new THREE.Color(0xb9cfe0);
 const WIN_DISTANCE = 3.5;
 const VFOV = 60; // campo visivo verticale a terra, simile a quello umano su uno schermo
+/** Foschia atmosferica: lieve da vicino, i rilievi più lontani sfumano nel cielo. */
+const HAZE_NEAR = 400;
+const HAZE_FAR = FAR_HALF * 0.92;
+const LOW_END = navigator.maxTouchPoints > 0;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -47,6 +52,8 @@ export class Game {
   private ground: Ground | null = null;
   private player: Player | null = null;
   private vegetation: Vegetation | null = null;
+  private clutter: Clutter | null = null;
+  private reach: Reachability | null = null;
   private beacon = new TargetBeacon();
   private boundary: THREE.Object3D | null = null;
   private flag = makeControlFlag();
@@ -60,7 +67,6 @@ export class Game {
   private fallStartAlt = 0;
   private steer = new THREE.Vector2();
   private elapsed = 0;
-  private fogFar = 900;
   private seed = Date.now() % 100000;
   private worldRoot = new THREE.Group();
 
@@ -76,12 +82,13 @@ export class Game {
     canvas: HTMLCanvasElement,
     private hooks: GameHooks,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // depth buffer logaritmico: da 20 cm a oltre 10 km senza sfarfallii
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.input = new Input(canvas);
     this.scene.background = SKY;
-    this.scene.fog = new THREE.Fog(SKY, 200, 900);
+    this.scene.fog = new THREE.Fog(SKY, HAZE_NEAR, HAZE_FAR);
     const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x56603e, 1.5);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-0.6, 1, 0.45);
@@ -96,6 +103,17 @@ export class Game {
     });
     window.addEventListener('resize', () => this.resize());
     this.resize();
+    if (import.meta.env.DEV) {
+      // solo in sviluppo: spostare il giocatore per controllare la grafica
+      (window as unknown as { __oaDebug: unknown }).__oaDebug = {
+        teleport: (x: number, z: number, yaw = 0, pitch = 0) => {
+          if (!this.player || this.phase !== 'ground') return;
+          this.player.placeAt(x, z);
+          this.player.yaw = yaw;
+          this.player.pitch = pitch;
+        },
+      };
+    }
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -123,6 +141,11 @@ export class Game {
       radius: data.area.radius,
     };
     this.worldRoot.add(makeTerrainMesh(data.hf, data.grid));
+    if (data.far) this.worldRoot.add(makeFarTerrain(data.far, data.hf));
+    this.reach = new Reachability(data.grid, data.area.radius);
+    this.clutter = new Clutter(data.hf, data.grid, LOW_END);
+    this.clutter.group.visible = false;
+    this.worldRoot.add(this.clutter.group);
     const trees = placeTrees(data.hf, data.grid);
     this.ground.obstacles = new CircleObstacles(
       trees.filter((t) => trunkRadius(t) > 0).map((t) => ({ x: t.x, z: t.z, r: trunkRadius(t) })),
@@ -146,13 +169,19 @@ export class Game {
     this.worldRoot.clear();
     this.track = null;
     this.vegetation = null;
+    this.clutter = null;
+    this.reach = null;
   }
 
   /** Nuova sfida: sceglie atterraggio e lanterna e avvia la caduta. */
   start(): void {
     if (!this.world || !this.ground) return;
     const data = this.world;
-    this.placement = choosePlacement(this.ground, rng(this.seed++));
+    this.placement = choosePlacement(this.ground, rng(this.seed++), this.reach ?? undefined);
+    if (this.clutter) {
+      this.clutter.group.visible = false;
+      this.clutter.reset();
+    }
     this.player = new Player(this.ground);
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
@@ -203,6 +232,7 @@ export class Game {
     if (!this.player || !this.placement || !this.world) return;
     this.setPhase('review');
     this.input.releasePointerLock();
+    if (this.clutter) this.clutter.group.visible = false;
     const [lx, lz] = this.placement.landing;
     const [tx, tz] = this.placement.target;
     this.beacon.group.visible = true;
@@ -252,17 +282,11 @@ export class Game {
 
     if (this.phase !== 'idle') {
       this.beacon.update(performance.now() / 1000, this.camera.position.y - this.beacon.group.position.y);
-      this.vegetation?.updateVisibility(this.camera.position, this.fogFar);
+      this.vegetation?.updateLod(this.camera.position);
+      waterTime.value = now / 1000;
       this.drawCompass();
     }
     this.renderer.render(this.scene, this.camera);
-  }
-
-  private setFog(far: number): void {
-    this.fogFar = far;
-    const fog = this.scene.fog as THREE.Fog;
-    fog.far = far;
-    fog.near = far * 0.2;
   }
 
   private updateFall(dt: number, inp: InputState): void {
@@ -299,10 +323,9 @@ export class Game {
     const pitch = -Math.PI / 2 + (Math.PI / 2) * smoothstep(0.72, 1, u);
     this.camera.position.set(x, y, z);
     this.camera.rotation.set(pitch, 0, 0);
-    this.camera.near = y - landY > 200 ? 5 : 0.2;
-    this.camera.far = Math.max(3000, y * 3);
+    this.camera.near = y - landY > 200 ? 2 : 0.2;
+    this.camera.far = Math.max(FAR_HALF * 1.6, y * 3);
     this.camera.updateProjectionMatrix();
-    this.setFog(THREE.MathUtils.lerp(this.groundVisibility(ex, ez), 60000, 1 - smoothstep(0.75, 1, u)));
 
     const agl = Math.max(0, y - landY);
     this.hud.alt.textContent = `Quota: ${Math.round(agl)} m`;
@@ -314,21 +337,8 @@ export class Game {
 
   private land(x: number, z: number): void {
     const p = this.player!;
-    // se il punto è invalicabile (acqua, edificio), cerca il punto libero più vicino
-    const g = this.ground!;
-    let bx = x;
-    let bz = z;
-    search: for (let r = 0; r < 200; r += 2) {
-      for (let a = 0; a < 16; a++) {
-        const cx = x + Math.cos((a / 16) * Math.PI * 2) * r;
-        const cz = z + Math.sin((a / 16) * Math.PI * 2) * r;
-        if (Math.hypot(cx, cz) < g.radius * 0.95 && COVER_INFO[g.coverAt(cx, cz)].speed > 0) {
-          bx = cx;
-          bz = cz;
-          break search;
-        }
-      }
-    }
+    // atterra nel punto più vicino della zona da cui la lanterna è raggiungibile
+    const [bx, bz] = this.reach?.nearest(x, z) ?? [x, z];
     this.placement!.landing = [bx, bz];
     p.placeAt(bx, bz);
     p.yaw = 0;
@@ -345,23 +355,12 @@ export class Game {
       if (this.phase === 'ground' && this.hud.msg.textContent?.startsWith('A terra')) this.hud.msg.textContent = '';
     }, 3500);
     this.camera.near = 0.2;
-    this.camera.far = 3000;
+    this.camera.far = FAR_HALF * 1.6;
     this.camera.updateProjectionMatrix();
-  }
-
-  /** Visibilità attorno a un punto: media del suolo in qualche campione vicino. */
-  private groundVisibility(x: number, z: number): number {
-    const g = this.ground!;
-    let s = 0;
-    const off = [
-      [0, 0],
-      [12, 0],
-      [-12, 0],
-      [0, 12],
-      [0, -12],
-    ];
-    for (const [ox, oz] of off) s += COVER_INFO[g.coverAt(x + ox, z + oz)].visibility;
-    return s / off.length;
+    if (this.clutter) {
+      this.clutter.update(bx, bz);
+      this.clutter.group.visible = true;
+    }
   }
 
   private updateGround(dt: number, inp: InputState): void {
@@ -370,7 +369,7 @@ export class Game {
     this.elapsed += dt;
     this.camera.position.set(p.x, p.y + p.bob, p.z);
     this.camera.rotation.set(p.pitch, p.yaw, 0);
-    this.setFog(THREE.MathUtils.lerp(this.fogFar, this.groundVisibility(p.x, p.z), Math.min(1, dt * 1.5)));
+    this.clutter?.update(p.x, p.z);
 
     const last = this.trackPts[this.trackPts.length - 1];
     if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 3) this.trackPts.push(new THREE.Vector3(p.x, p.y - EYE_HEIGHT + 2, p.z));
@@ -397,10 +396,9 @@ export class Game {
     this.camera.position.lerp(target, Math.min(1, dt * 1.5));
     const q = new THREE.Euler(-Math.PI / 2, 0, 0, 'YXZ');
     this.camera.quaternion.slerp(new THREE.Quaternion().setFromEuler(q), Math.min(1, dt * 2));
-    this.camera.near = 5;
-    this.camera.far = target.y * 3;
+    this.camera.near = 2;
+    this.camera.far = Math.max(FAR_HALF * 1.6, target.y * 3);
     this.camera.updateProjectionMatrix();
-    this.setFog(60000);
   }
 
   /** Bussola orizzontale in alto. */

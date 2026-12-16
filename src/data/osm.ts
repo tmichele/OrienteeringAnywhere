@@ -1,5 +1,14 @@
 import type { BBox, LocalProjection } from '../geo';
-import { classifyArea, classifyLine, Cover, type Feature, type Pt, type Tags } from './landcover';
+import {
+  classifyArea,
+  classifyLine,
+  Cover,
+  type BuildingInfo,
+  type BuildingStyle,
+  type Feature,
+  type Pt,
+  type Tags,
+} from './landcover';
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -110,12 +119,32 @@ export function joinRings(parts: LL[][]): LL[][] {
   return rings;
 }
 
-function buildingHeight(t: Tags): number {
-  const h = parseFloat(t.height ?? '');
-  if (isFinite(h) && h > 0) return Math.min(h, 120);
-  const lv = parseFloat(t['building:levels'] ?? '');
-  if (isFinite(lv) && lv > 0) return Math.min(lv * 3 + 1, 120);
-  return 6;
+const INDUSTRIAL = new Set(['industrial', 'warehouse', 'commercial', 'retail', 'factory', 'manufacture', 'hangar', 'supermarket']);
+const SHED = new Set(['shed', 'garage', 'garages', 'hut', 'cabin', 'roof', 'carport', 'barn', 'farm_auxiliary', 'greenhouse', 'stable', 'service', 'kiosk', 'sty', 'cowshed']);
+const CHURCH = new Set(['church', 'chapel', 'cathedral', 'religious']);
+const BLOCK = new Set(['apartments', 'office', 'school', 'hospital', 'hotel', 'public', 'civic', 'university', 'government', 'college']);
+
+/** Tipo, altezza e colori di un edificio dai tag OSM. */
+export function buildingInfo(t: Tags): BuildingInfo {
+  const b = t.building ?? 'yes';
+  const levels = parseFloat(t['building:levels'] ?? '');
+  const height = parseFloat(t.height ?? '');
+  let style: BuildingStyle = 'house';
+  if (INDUSTRIAL.has(b)) style = 'industrial';
+  else if (SHED.has(b)) style = 'shed';
+  else if (CHURCH.has(b) || t.amenity === 'place_of_worship') style = 'church';
+  else if (BLOCK.has(b) || (isFinite(levels) && levels >= 4)) style = 'block';
+  const defaults: Record<BuildingStyle, number> = { house: 6.2, block: 12.5, industrial: 8, shed: 3, church: 13 };
+  let eave = defaults[style];
+  if (isFinite(levels) && levels > 0) eave = levels * 3 + 0.4;
+  else if (isFinite(height) && height > 0) eave = height * (t['roof:shape'] && t['roof:shape'] !== 'flat' ? 0.8 : 1);
+  return {
+    style,
+    eave: Math.max(2.5, Math.min(eave, 120)),
+    wallColor: t['building:colour'],
+    roofColor: t['roof:colour'],
+    roofShape: t['roof:shape'],
+  };
 }
 
 /** Converte la risposta Overpass in feature in coordinate locali. */
@@ -129,7 +158,7 @@ export function parseOsm(data: OsmResponse, proj: LocalProjection): Feature[] {
       kind: 'area',
       cover,
       rings: rings.map(toPts),
-      height: cover === Cover.BUILDING ? buildingHeight(tags) : undefined,
+      building: cover === Cover.BUILDING ? buildingInfo(tags) : undefined,
     });
   };
 
@@ -144,7 +173,7 @@ export function parseOsm(data: OsmResponse, proj: LocalProjection): Feature[] {
         pushArea(tags, [g]);
       } else if (isLinear && tags.area !== 'yes') {
         const ln = classifyLine(tags);
-        if (ln) out.push({ kind: 'line', cover: ln.cover, width: ln.width, pts: toPts(g) });
+        if (ln) out.push({ kind: 'line', cover: ln.cover, width: ln.width, pts: toPts(g), bridge: ln.bridge });
       } else if (closed && tags.area === 'yes' && tags.highway) {
         pushArea({ landuse: 'residential' }, [g]); // piazze pedonali, parcheggi
       }

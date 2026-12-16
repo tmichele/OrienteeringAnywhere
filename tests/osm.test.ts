@@ -57,7 +57,8 @@ describe('parseOsm', () => {
       expect(Math.max(...xs)).toBeCloseTo(78.3, 0);
     }
     const b = fs[3];
-    expect(b.kind === 'area' && b.height).toBe(10);
+    expect(b.kind === 'area' && b.building?.eave).toBeCloseTo(9.4);
+    expect(b.kind === 'area' && b.building?.style).toBe('house');
     const lake = fs[4];
     expect(lake.kind === 'area' && lake.rings.length).toBe(2);
   });

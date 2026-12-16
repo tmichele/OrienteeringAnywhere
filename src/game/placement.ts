@@ -6,9 +6,15 @@ export interface Placement {
   target: [number, number];
 }
 
+/** Zona in cui atterraggio e lanterna devono stare (vedi Reachability). */
+export interface Region {
+  ok(x: number, z: number): boolean;
+}
+
 /** Un punto è adatto se calpestabile, non in mezzo a strade/edifici e circondato da terreno calpestabile. */
-function goodSpot(g: Ground, x: number, z: number, allowRoad: boolean): boolean {
+function goodSpot(g: Ground, x: number, z: number, allowRoad: boolean, region?: Region): boolean {
   if (Math.hypot(x, z) > g.radius * 0.95) return false;
+  if (region && !region.ok(x, z)) return false;
   for (const [ox, oz] of [
     [0, 0],
     [3, 0],
@@ -29,8 +35,9 @@ function goodSpot(g: Ground, x: number, z: number, allowRoad: boolean): boolean 
 /**
  * Sceglie punto di atterraggio e punto da raggiungere:
  * atterraggio non troppo lontano dal centro, bersaglio ad almeno ~60% del raggio di distanza.
+ * Se è data una regione, entrambi i punti vi stanno dentro (così la lanterna è raggiungibile).
  */
-export function choosePlacement(g: Ground, rand: () => number): Placement {
+export function choosePlacement(g: Ground, rand: () => number, region?: Region): Placement {
   const R = g.radius;
   const pick = (maxR: number, allowRoad: boolean, ok: (x: number, z: number) => boolean): [number, number] | null => {
     for (let i = 0; i < 400; i++) {
@@ -38,7 +45,7 @@ export function choosePlacement(g: Ground, rand: () => number): Placement {
       const r = Math.sqrt(rand()) * maxR;
       const x = Math.cos(a) * r;
       const z = Math.sin(a) * r;
-      if (goodSpot(g, x, z, allowRoad) && ok(x, z)) return [x, z];
+      if (goodSpot(g, x, z, allowRoad, region) && ok(x, z)) return [x, z];
     }
     return null;
   };

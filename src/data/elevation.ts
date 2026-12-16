@@ -2,7 +2,15 @@ import type { LocalProjection } from '../geo';
 
 /** Terrain Tiles (Mapzen, ospitate su AWS Open Data) in formato "terrarium". */
 const TILE_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const ZOOM = 14;
+
+export interface HeightfieldOptions {
+  /** Livello di zoom delle tile (14 ≈ 7 m/pixel, 11 ≈ 55 m/pixel alle nostre latitudini). */
+  zoom: number;
+  /** Vertici per lato della griglia. */
+  n: number;
+  /** Applica una leggera sfocatura per togliere i gradini dei dati. */
+  smooth: boolean;
+}
 
 export function lonToTileX(lon: number, z: number): number {
   return ((lon + 180) / 360) * 2 ** z;
@@ -107,8 +115,9 @@ export async function loadHeightfield(
   half: number,
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
+  opts: HeightfieldOptions = { zoom: 14, n: heightfieldResolution(half), smooth: true },
 ): Promise<Heightfield> {
-  const z = ZOOM;
+  const z = opts.zoom;
   const b = proj.bbox(half);
   const x0 = Math.floor(lonToTileX(b.west, z));
   const x1 = Math.floor(lonToTileX(b.east, z));
@@ -145,7 +154,7 @@ export async function loadHeightfield(
   const clampX = (v: number) => (v < minPx ? minPx : v > maxPx ? maxPx : v);
   const clampY = (v: number) => (v < minPy ? minPy : v > maxPy ? maxPy : v);
 
-  const n = heightfieldResolution(half);
+  const n = opts.n;
   const cell = (2 * half) / (n - 1);
   const heights = new Float32Array(n * n);
   for (let i = 0; i < n; i++) {
@@ -165,7 +174,7 @@ export async function loadHeightfield(
       heights[i * n + j] = (h00 * (1 - ax) + h10 * ax) * (1 - ay) + (h01 * (1 - ax) + h11 * ax) * ay;
     }
   }
-  smooth(heights, n);
+  if (opts.smooth) smooth(heights, n);
   return new Heightfield(n, half, heights);
 }
 

@@ -28,31 +28,40 @@ export interface CoverInfo {
   speed: number;
   /** Colore base del terreno (RGB 0-255). */
   color: [number, number, number];
-  /** Priorità di disegno: valori più alti coprono quelli più bassi. */
+  /**
+   * Priorità di disegno: valori più alti coprono quelli più bassi.
+   * Strade e sentieri stanno sotto l'acqua: un corso d'acqua li interrompe, salvo ponti e guadi
+   * (che ricevono BRIDGE_PRIORITY e vengono disegnati sopra a tutto).
+   */
   priority: number;
-  /** Distanza di visibilità (m) quando il giocatore si trova in questo suolo. */
-  visibility: number;
 }
 
 export const COVER_INFO: Record<Cover, CoverInfo> = {
-  [Cover.OPEN]: { name: 'terreno aperto', speed: 0.85, color: [132, 150, 82], priority: 0, visibility: 900 },
-  [Cover.FARMLAND]: { name: 'campi', speed: 0.8, color: [160, 162, 94], priority: 1, visibility: 900 },
-  [Cover.GRASS]: { name: 'prato', speed: 0.95, color: [118, 160, 72], priority: 2, visibility: 900 },
-  [Cover.ORCHARD]: { name: 'frutteto / vigneto', speed: 0.8, color: [120, 140, 70], priority: 3, visibility: 250 },
-  [Cover.URBAN]: { name: 'abitato', speed: 1.0, color: [150, 146, 138], priority: 4, visibility: 400 },
-  [Cover.SCRUB]: { name: 'boscaglia', speed: 0.45, color: [96, 118, 62], priority: 5, visibility: 90 },
-  [Cover.FOREST]: { name: 'bosco', speed: 0.65, color: [74, 86, 46], priority: 6, visibility: 75 },
-  [Cover.ROCK]: { name: 'roccia', speed: 0.6, color: [150, 144, 134], priority: 7, visibility: 900 },
-  [Cover.SNOW]: { name: 'neve / ghiaccio', speed: 0.5, color: [236, 240, 245], priority: 8, visibility: 900 },
-  [Cover.WETLAND]: { name: 'palude', speed: 0.4, color: [92, 120, 84], priority: 9, visibility: 400 },
-  [Cover.WATER]: { name: 'acqua', speed: 0, color: [58, 100, 128], priority: 10, visibility: 900 },
-  [Cover.STREAM]: { name: 'ruscello', speed: 0.35, color: [70, 116, 140], priority: 11, visibility: 400 },
-  [Cover.ROAD]: { name: 'strada', speed: 1.1, color: [92, 92, 94], priority: 12, visibility: 500 },
-  [Cover.TRACK]: { name: 'carrareccia', speed: 1.05, color: [158, 136, 100], priority: 13, visibility: 400 },
-  [Cover.PATH]: { name: 'sentiero', speed: 1.0, color: [146, 124, 92], priority: 14, visibility: 300 },
-  [Cover.CLIFF]: { name: 'parete rocciosa', speed: 0, color: [110, 104, 98], priority: 15, visibility: 400 },
-  [Cover.BUILDING]: { name: 'edificio', speed: 0, color: [120, 110, 104], priority: 16, visibility: 300 },
+  [Cover.OPEN]: { name: 'terreno aperto', speed: 0.85, color: [132, 150, 82], priority: 0 },
+  [Cover.FARMLAND]: { name: 'campi', speed: 0.8, color: [160, 162, 94], priority: 1 },
+  [Cover.GRASS]: { name: 'prato', speed: 0.95, color: [118, 160, 72], priority: 2 },
+  [Cover.ORCHARD]: { name: 'frutteto / vigneto', speed: 0.8, color: [120, 140, 70], priority: 3 },
+  [Cover.URBAN]: { name: 'abitato', speed: 1.0, color: [150, 146, 138], priority: 4 },
+  [Cover.SCRUB]: { name: 'boscaglia', speed: 0.45, color: [96, 118, 62], priority: 5 },
+  [Cover.FOREST]: { name: 'bosco', speed: 0.65, color: [74, 86, 46], priority: 6 },
+  [Cover.ROCK]: { name: 'roccia', speed: 0.6, color: [150, 144, 134], priority: 7 },
+  [Cover.SNOW]: { name: 'neve / ghiaccio', speed: 0.5, color: [236, 240, 245], priority: 8 },
+  [Cover.WETLAND]: { name: 'palude', speed: 0.4, color: [92, 120, 84], priority: 9 },
+  [Cover.ROAD]: { name: 'strada', speed: 1.1, color: [92, 92, 94], priority: 10 },
+  [Cover.TRACK]: { name: 'carrareccia', speed: 1.05, color: [158, 136, 100], priority: 11 },
+  [Cover.PATH]: { name: 'sentiero', speed: 1.0, color: [146, 124, 92], priority: 12 },
+  [Cover.WATER]: { name: 'acqua', speed: 0, color: [58, 100, 128], priority: 13 },
+  [Cover.STREAM]: { name: 'corso d’acqua', speed: 0, color: [70, 116, 140], priority: 14 },
+  [Cover.CLIFF]: { name: 'parete rocciosa', speed: 0, color: [110, 104, 98], priority: 15 },
+  [Cover.BUILDING]: { name: 'edificio', speed: 0, color: [120, 110, 104], priority: 16 },
 };
+
+/** Priorità di ponti e guadi: sopra acqua, pareti ed edifici. */
+export const BRIDGE_PRIORITY = 100;
+
+export function isWater(c: Cover): boolean {
+  return c === Cover.WATER || c === Cover.STREAM;
+}
 
 export type Tags = Record<string, string>;
 
@@ -114,8 +123,15 @@ export function classifyArea(t: Tags): Cover | null {
 }
 
 /** Classifica una linea (strada, corso d'acqua, parete) e ne stima la larghezza in metri. */
-export function classifyLine(t: Tags): { cover: Cover; width: number } | null {
+export function classifyLine(t: Tags): { cover: Cover; width: number; bridge?: boolean } | null {
   if (t.tunnel && t.tunnel !== 'no') return null;
+  const r = classifyLineBase(t);
+  if (r && t.highway && ((t.bridge && t.bridge !== 'no') || t.ford === 'yes' || t.ford === 'stepping_stones'))
+    return { ...r, bridge: true };
+  return r;
+}
+
+function classifyLineBase(t: Tags): { cover: Cover; width: number } | null {
   const w = parseFloat(t.width ?? '');
   const ww = t.waterway;
   if (ww) {
@@ -167,13 +183,25 @@ export function classifyLine(t: Tags): { cover: Cover; width: number } | null {
 
 export type Pt = [number, number];
 
+export type BuildingStyle = 'house' | 'block' | 'industrial' | 'shed' | 'church';
+
+export interface BuildingInfo {
+  style: BuildingStyle;
+  /** Altezza dei muri fino alla gronda (m). */
+  eave: number;
+  wallColor?: string;
+  roofColor?: string;
+  /** Forma del tetto da OSM (roof:shape), se indicata. */
+  roofShape?: string;
+}
+
 export interface AreaFeature {
   kind: 'area';
   cover: Cover;
-  /** Anelli esterni e interni insieme: il riempimento usa la regola pari/dispari. */
+  /** Anelli esterni e interni insieme: il riempimento usa la regola pari/dispari. Il primo è l'esterno. */
   rings: Pt[][];
-  /** Altezza (solo edifici). */
-  height?: number;
+  /** Solo edifici. */
+  building?: BuildingInfo;
 }
 
 export interface LineFeature {
@@ -181,6 +209,8 @@ export interface LineFeature {
   cover: Cover;
   width: number;
   pts: Pt[];
+  /** Ponte o guado: si attraversa anche sopra l'acqua. */
+  bridge?: boolean;
 }
 
 export type Feature = AreaFeature | LineFeature;
@@ -195,7 +225,7 @@ function ringArea(r: Pt[]): number {
 export function sortFeatures(fs: Feature[]): Feature[] {
   const area = (f: Feature) => (f.kind === 'area' ? f.rings.reduce((s, r) => s + ringArea(r), 0) : 0);
   return fs
-    .map((f) => ({ f, p: COVER_INFO[f.cover].priority, a: area(f) }))
+    .map((f) => ({ f, p: COVER_INFO[f.cover].priority + (f.kind === 'line' && f.bridge ? BRIDGE_PRIORITY : 0), a: area(f) }))
     .sort((u, v) => u.p - v.p || v.a - u.a)
     .map((e) => e.f);
 }

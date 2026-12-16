@@ -9,9 +9,10 @@ Gioco di orienteering nel browser, su mappe reali.
    **lanterna** da raggiungere, segnata in rosso. Puoi guidare un po' il paracadute.
 4. A terra hai la vista di una persona, con una bussola. Trova la lanterna!
 
-Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Acqua profonda, edifici e
-pareti rocciose non si attraversano. Nel bosco la visibilità è di poche decine di metri. A fine partita
-vedi dall'alto il percorso che hai fatto.
+Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi si
+attraversano solo su ponti e guadi; edifici, pareti rocciose e tronchi degli alberi non si attraversano.
+La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
+reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
 ## Comandi
 

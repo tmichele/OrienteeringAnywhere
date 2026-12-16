@@ -8,6 +8,8 @@ export interface WorldData {
   proj: LocalProjection;
   half: number;
   hf: Heightfield;
+  /** Altimetria a bassa risoluzione dei dintorni (colline all'orizzonte); null se non disponibile. */
+  far: Heightfield | null;
   grid: CoverGrid;
   features: Feature[];
   /** false se OpenStreetMap non era raggiungibile e il suolo è generico. */
@@ -19,6 +21,9 @@ export interface LoadCallbacks {
   /** Chiamata se OSM fallisce: true = continua solo con l'altimetria, false = riprova. */
   osmFailed: (err: Error) => Promise<boolean>;
 }
+
+/** Mezzo lato del terreno lontano (m): le colline fino a questa distanza restano visibili. */
+export const FAR_HALF = 12_000;
 
 /** Dimensione della griglia del suolo: celle di ~1 m, al massimo 2048 per lato (~2 m sulle aree grandi). */
 export function coverGridSize(half: number): number {
@@ -43,6 +48,12 @@ export async function loadWorldData(area: Area, cb: LoadCallbacks, signal?: Abor
     },
     signal,
   );
+  // dintorni: zoom 11 (~55 m/pixel), un vertice ogni ~94 m; se fallisce si gioca comunque
+  const farP = loadHeightfield(proj, FAR_HALF, undefined, signal, { zoom: 11, n: 257, smooth: false }).catch((e) => {
+    if (signal?.aborted) throw e;
+    console.warn('Altimetria dei dintorni non disponibile', e);
+    return null;
+  });
   const osmP = (async () => {
     for (;;) {
       osmMsg = 'OpenStreetMap: scarico boschi, prati, acque, strade…';
@@ -64,12 +75,12 @@ export async function loadWorldData(area: Area, cb: LoadCallbacks, signal?: Abor
     }
   })();
 
-  const [hf, osm] = await Promise.all([hfP, osmP]);
+  const [hf, osm, far] = await Promise.all([hfP, osmP, farP]);
   elevMsg = 'Altimetria: pronta';
   report();
 
   const features = osm ? parseOsm(osm, proj) : [];
   const grid = new CoverGrid(coverGridSize(half), half);
   grid.paint(features);
-  return { area, proj, half, hf, grid, features, osmOk: osm !== null };
+  return { area, proj, half, hf, far, grid, features, osmOk: osm !== null };
 }

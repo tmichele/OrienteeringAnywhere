@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from './noise';
 
 const MAX_TREES = 45_000;
-const CHUNK = 200; // lato dei blocchi (m) usati per nascondere la vegetazione lontana
+const CHUNK = 250; // lato dei blocchi (m) per il livello di dettaglio
 
 export interface TreeSpot {
   x: number;
@@ -89,64 +90,90 @@ export function placeTrees(hf: Heightfield, grid: CoverGrid, seed = 7): TreeSpot
   return out;
 }
 
-interface Part {
-  geo: THREE.BufferGeometry;
-  mat: THREE.Material;
-  base: THREE.Color;
+/** Unisce più geometrie colorate (tronco marrone, chioma verde) in una sola, con colori per vertice. */
+function colored(parts: [THREE.BufferGeometry, number][]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const geos = parts.map(([g, hex]) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    ng.deleteAttribute('uv');
+    c.setHex(hex);
+    const cols = new Float32Array(ng.attributes.position.count * 3);
+    for (let i = 0; i < cols.length; i += 3) c.toArray(cols, i);
+    ng.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return ng;
+  });
+  const merged = mergeGeometries(geos, false)!;
+  merged.computeVertexNormals();
+  return merged;
 }
 
-function makeParts(): Record<TreeSpot['kind'], Part[]> {
-  const trunkMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-  const trunk = (h: number, r: number) => new THREE.CylinderGeometry(r * 0.7, r, h, 5).translate(0, h / 2, 0);
-  const brown = new THREE.Color(0x5a4632);
+const BROWN = 0x5a4632;
+const trunk = (h: number, r: number, seg: number) => new THREE.CylinderGeometry(r * 0.7, r, h, seg, 1, true).translate(0, h / 2, 0);
+
+/** Geometrie per ogni tipo di albero: versione dettagliata (vicino) e semplificata (lontano). */
+function makeGeometries(): Record<TreeSpot['kind'], { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry }> {
   return {
-    broadleaf: [
-      { geo: trunk(7, 0.28), mat: trunkMat, base: brown },
-      {
-        geo: new THREE.IcosahedronGeometry(3.4, 1).scale(1, 1.2, 1).translate(0, 9.5, 0),
-        mat: leafMat,
-       
-        base: new THREE.Color(0x3f6b2a),
-      },
-    ],
-    conifer: [
-      { geo: trunk(4, 0.24), mat: trunkMat, base: brown },
-      {
-        geo: new THREE.ConeGeometry(2.6, 12, 7).translate(0, 9, 0),
-        mat: leafMat,
-       
-        base: new THREE.Color(0x24452a),
-      },
-    ],
-    bush: [
-      {
-        geo: new THREE.IcosahedronGeometry(1.3, 0).scale(1.2, 0.8, 1.2).translate(0, 0.8, 0),
-        mat: leafMat,
-       
-        base: new THREE.Color(0x4d6b2c),
-      },
-    ],
-    fruit: [
-      { geo: trunk(1.6, 0.15), mat: trunkMat, base: brown },
-      {
-        geo: new THREE.IcosahedronGeometry(1.8, 0).translate(0, 2.8, 0),
-        mat: leafMat,
-       
-        base: new THREE.Color(0x5b7d30),
-      },
-    ],
+    broadleaf: {
+      hi: colored([
+        [trunk(7, 0.28, 6), BROWN],
+        [new THREE.IcosahedronGeometry(3.4, 1).scale(1, 1.2, 1).translate(0, 9.5, 0), 0x3f6b2a],
+        [new THREE.IcosahedronGeometry(2.2, 0).translate(1.6, 7.6, 0.8), 0x46742e],
+      ]),
+      lo: colored([
+        [trunk(7, 0.28, 3), BROWN],
+        [new THREE.IcosahedronGeometry(3.6, 0).scale(1, 1.2, 1).translate(0, 9.5, 0), 0x3f6b2a],
+      ]),
+    },
+    conifer: {
+      hi: colored([
+        [trunk(4, 0.24, 6), BROWN],
+        [new THREE.ConeGeometry(2.8, 7, 8).translate(0, 6.5, 0), 0x24452a],
+        [new THREE.ConeGeometry(2.2, 6, 8).translate(0, 9.5, 0), 0x27492c],
+        [new THREE.ConeGeometry(1.4, 4.5, 8).translate(0, 12.5, 0), 0x2b4e2f],
+      ]),
+      lo: colored([
+        [trunk(4, 0.24, 3), BROWN],
+        [new THREE.ConeGeometry(2.6, 12, 5, 1, true).translate(0, 9, 0), 0x24452a],
+      ]),
+    },
+    bush: {
+      hi: colored([[new THREE.IcosahedronGeometry(1.3, 1).scale(1.2, 0.8, 1.2).translate(0, 0.8, 0), 0x4d6b2c]]),
+      lo: colored([[new THREE.IcosahedronGeometry(1.3, 0).scale(1.2, 0.8, 1.2).translate(0, 0.8, 0), 0x4d6b2c]]),
+    },
+    fruit: {
+      hi: colored([
+        [trunk(1.6, 0.15, 5), BROWN],
+        [new THREE.IcosahedronGeometry(1.8, 1).translate(0, 2.8, 0), 0x5b7d30],
+      ]),
+      lo: colored([
+        [trunk(1.6, 0.15, 3), BROWN],
+        [new THREE.IcosahedronGeometry(1.8, 0).translate(0, 2.8, 0), 0x5b7d30],
+      ]),
+    },
   };
 }
 
-/** Vegetazione: InstancedMesh raggruppate a blocchi, così quelli lontani (oltre la nebbia) si possono nascondere. */
+/** Distanza (m) dal centro del blocco entro cui si usano gli alberi dettagliati. */
+const HI_DIST = 330;
+
+interface Chunk {
+  center: THREE.Vector3;
+  hi: THREE.Group;
+  lo: THREE.Group;
+}
+
+/**
+ * Vegetazione: InstancedMesh raggruppate a blocchi. I blocchi vicini usano alberi dettagliati,
+ * quelli lontani una versione semplificata: così il bosco resta visibile anche da lontano.
+ */
 export class Vegetation {
   readonly group = new THREE.Group();
-  private chunks: { center: THREE.Vector3; group: THREE.Group }[] = [];
+  private chunks: Chunk[] = [];
 
   constructor(spots: TreeSpot[], half: number) {
     this.group.name = 'vegetation';
-    const parts = makeParts();
+    const geos = makeGeometries();
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const nChunks = Math.ceil((2 * half) / CHUNK);
     const buckets = new Map<number, TreeSpot[]>();
     for (const s of spots) {
@@ -165,45 +192,46 @@ export class Vegetation {
     const up = new THREE.Vector3(0, 1, 0);
     let seed = 1;
     for (const [k, list] of buckets) {
-      const g = new THREE.Group();
+      const hi = new THREE.Group();
+      const lo = new THREE.Group();
       const cx = (k % nChunks) * CHUNK - half + CHUNK / 2;
       const cz = Math.floor(k / nChunks) * CHUNK - half + CHUNK / 2;
-      let sumY = 0;
       for (const kind of ['broadleaf', 'conifer', 'bush', 'fruit'] as const) {
         const items = list.filter((s) => s.kind === kind);
         if (!items.length) continue;
-        for (const part of parts[kind]) {
-          const im = new THREE.InstancedMesh(part.geo, part.mat, items.length);
-          const rand = rng(seed++);
-          items.forEach((s, i) => {
-            q.setFromAxisAngle(up, rand() * Math.PI * 2);
-            sc.set(s.scale, s.scale * (0.85 + rand() * 0.35), s.scale);
-            m.compose(v.set(s.x, s.y - 0.2, s.z), q, sc);
+        const ims = [new THREE.InstancedMesh(geos[kind].hi, mat, items.length), new THREE.InstancedMesh(geos[kind].lo, mat, items.length)];
+        const rand = rng(seed++);
+        items.forEach((s, i) => {
+          q.setFromAxisAngle(up, rand() * Math.PI * 2);
+          sc.set(s.scale, s.scale * (0.85 + rand() * 0.35), s.scale);
+          m.compose(v.set(s.x, s.y - 0.2, s.z), q, sc);
+          // variazione di tinta e luminosità per albero
+          col.setHSL(0.22 + (rand() - 0.5) * 0.1, rand() * 0.25, 0.78 + rand() * 0.2);
+          for (const im of ims) {
             im.setMatrixAt(i, m);
-            const hsl = { h: 0, s: 0, l: 0 };
-            part.base.getHSL(hsl);
-            col.setHSL(hsl.h + (rand() - 0.5) * 0.05, hsl.s * (0.8 + rand() * 0.4), hsl.l * (0.8 + rand() * 0.4));
             im.setColorAt(i, col);
-          });
+          }
+        });
+        for (const im of ims) {
           im.instanceMatrix.needsUpdate = true;
           if (im.instanceColor) im.instanceColor.needsUpdate = true;
           im.computeBoundingSphere();
-          g.add(im);
         }
-        sumY += items.reduce((a, s) => a + s.y, 0);
+        hi.add(ims[0]);
+        lo.add(ims[1]);
       }
-      this.group.add(g);
-      this.chunks.push({ center: new THREE.Vector3(cx, sumY / list.length, cz), group: g });
+      const y = list.reduce((a, s) => a + s.y, 0) / list.length;
+      this.group.add(hi, lo);
+      this.chunks.push({ center: new THREE.Vector3(cx, y, cz), hi, lo });
     }
   }
 
-  /** Mostra solo i blocchi entro la distanza indicata dalla camera. */
-  updateVisibility(cam: THREE.Vector3, maxDist: number): void {
-    const lim = maxDist + CHUNK * 0.75;
+  /** Sceglie per ogni blocco la versione dettagliata o semplificata in base alla distanza dalla camera. */
+  updateLod(cam: THREE.Vector3): void {
     for (const c of this.chunks) {
-      const dx = c.center.x - cam.x;
-      const dz = c.center.z - cam.z;
-      c.group.visible = dx * dx + dz * dz < lim * lim;
+      const near = c.center.distanceTo(cam) < HI_DIST;
+      c.hi.visible = near;
+      c.lo.visible = !near;
     }
   }
 }
