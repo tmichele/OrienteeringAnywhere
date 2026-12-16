@@ -1,0 +1,311 @@
+import type { Heightfield } from '../data/elevation';
+import { Cover, type CoverGrid } from '../data/landcover';
+
+/**
+ * Mappa da orienteering in stile ISOM, disegnata dalla griglia del suolo e dall'altimetria.
+ * Nord in alto. Non contiene alcun riferimento alla posizione del giocatore: solo il terreno
+ * e (sovrapposto a parte) il cerchio della lanterna.
+ */
+
+type RGB = [number, number, number];
+
+const C: Record<string, RGB> = {
+  white: [255, 255, 255],
+  roughOpen: [255, 232, 168],
+  open: [255, 200, 70],
+  farm: [255, 214, 120],
+  urban: [236, 222, 194],
+  scrub: [158, 226, 136],
+  rock: [200, 200, 200],
+  snow: [238, 246, 255],
+  water: [80, 190, 236],
+  waterEdge: [0, 120, 190],
+  stream: [0, 120, 190],
+  road: [232, 160, 80],
+  black: [34, 34, 34],
+  building: [60, 60, 60],
+  contour: [196, 100, 20],
+  dot: [40, 40, 40],
+  greenDot: [40, 150, 40],
+  marsh: [0, 120, 190],
+};
+
+/** Priorità dei simboli lineari: in un pixel che contiene più celle vince il più alto. */
+function linePriority(c: Cover): number {
+  switch (c) {
+    case Cover.BUILDING:
+      return 6;
+    case Cover.CLIFF:
+      return 5;
+    case Cover.STREAM:
+      return 4;
+    case Cover.PATH:
+    case Cover.TRACK:
+      return 3;
+    case Cover.ROAD:
+      return 2;
+    default:
+      return 0;
+  }
+}
+
+/** Equidistanza delle curve di livello in base al dislivello dell'area (come nelle carte reali). */
+export function contourInterval(relief: number): number {
+  if (relief < 120) return 2.5;
+  if (relief < 350) return 5;
+  if (relief < 800) return 10;
+  return 20;
+}
+
+export interface MapRaster {
+  size: number;
+  /** Metri per pixel. */
+  mpp: number;
+  rgba: Uint8ClampedArray;
+  interval: number;
+}
+
+/**
+ * Rasterizza la mappa (senza elementi sovrapposti): un pixel per ~mpp metri,
+ * centrato sull'origine, lato 2*half.
+ */
+export function renderMapRaster(grid: CoverGrid, hf: Heightfield, half: number, size: number): MapRaster {
+  const mpp = (2 * half) / size;
+  const cls = new Uint8Array(size * size);
+  // celle della griglia coperte da ogni pixel
+  const sub = Math.max(1, Math.round(mpp / grid.cell));
+  const step = mpp / sub;
+  for (let py = 0; py < size; py++) {
+    const z0 = -half + py * mpp;
+    for (let px = 0; px < size; px++) {
+      const x0 = -half + px * mpp;
+      let best: Cover = grid.at(x0 + mpp / 2, z0 + mpp / 2);
+      let bp = linePriority(best);
+      for (let a = 0; a < sub; a++)
+        for (let b = 0; b < sub; b++) {
+          const c = grid.at(x0 + (b + 0.5) * step, z0 + (a + 0.5) * step);
+          const p = linePriority(c);
+          if (p > bp) {
+            bp = p;
+            best = c;
+          }
+        }
+      cls[py * size + px] = best;
+    }
+  }
+
+  // curve di livello
+  const relief = hf.max() - hf.min();
+  const interval = contourInterval(relief);
+  const level = new Int32Array(size * size);
+  for (let py = 0; py < size; py++)
+    for (let px = 0; px < size; px++)
+      level[py * size + px] = Math.floor(hf.heightAt(-half + (px + 0.5) * mpp, -half + (py + 0.5) * mpp) / interval);
+  const contour = new Uint8Array(size * size); // 1 = normale, 2 = direttrice
+  for (let py = 0; py < size - 1; py++)
+    for (let px = 0; px < size - 1; px++) {
+      const i = py * size + px;
+      const l = level[i];
+      for (const j of [i + 1, i + size]) {
+        const m = level[j];
+        if (m === l) continue;
+        const crossed = Math.max(l, m);
+        const index = ((crossed % 5) + 5) % 5 === 0;
+        contour[i] = Math.max(contour[i], index ? 2 : 1);
+        if (index) contour[j] = 2;
+      }
+    }
+
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  const put = (i: number, c: RGB) => {
+    rgba[i * 4] = c[0];
+    rgba[i * 4 + 1] = c[1];
+    rgba[i * 4 + 2] = c[2];
+    rgba[i * 4 + 3] = 255;
+  };
+  const at = (px: number, py: number) =>
+    px < 0 || py < 0 || px >= size || py >= size ? -1 : cls[py * size + px];
+  // motivi a puntini legati alla posizione assoluta, così restano fermi tra mappe diverse
+  const dotEvery = Math.max(4, Math.round(12 / mpp));
+  for (let py = 0; py < size; py++)
+    for (let px = 0; px < size; px++) {
+      const i = py * size + px;
+      const c = cls[i] as Cover;
+      const dot = px % dotEvery === 1 && py % dotEvery === 1;
+      let col: RGB;
+      switch (c) {
+        case Cover.GRASS:
+          col = C.open;
+          break;
+        case Cover.FARMLAND:
+          col = dot ? C.dot : C.farm;
+          break;
+        case Cover.ORCHARD:
+          col = dot ? C.greenDot : C.open;
+          break;
+        case Cover.URBAN:
+          col = C.urban;
+          break;
+        case Cover.SCRUB:
+          col = C.scrub;
+          break;
+        case Cover.FOREST:
+          col = C.white;
+          break;
+        case Cover.ROCK:
+          col = dot ? C.dot : C.rock;
+          break;
+        case Cover.SNOW:
+          col = C.snow;
+          break;
+        case Cover.WETLAND:
+          col = py % 4 === 0 ? C.marsh : C.white;
+          break;
+        case Cover.WATER: {
+          const edge = [at(px - 1, py), at(px + 1, py), at(px, py - 1), at(px, py + 1)].some(
+            (n) => n !== -1 && n !== Cover.WATER && n !== Cover.STREAM,
+          );
+          col = edge ? C.waterEdge : C.water;
+          break;
+        }
+        case Cover.STREAM:
+          col = C.stream;
+          break;
+        case Cover.ROAD: {
+          const edge = [at(px - 1, py), at(px + 1, py), at(px, py - 1), at(px, py + 1)].some(
+            (n) => n !== -1 && n !== Cover.ROAD,
+          );
+          col = edge ? C.black : C.road;
+          break;
+        }
+        case Cover.TRACK:
+          col = C.black;
+          break;
+        case Cover.PATH:
+          // tratteggio: il sentiero si distingue dalla carrareccia
+          col = (px + py) % 6 < 4 ? C.black : C.white;
+          break;
+        case Cover.CLIFF:
+          col = C.black;
+          break;
+        case Cover.BUILDING:
+          col = C.building;
+          break;
+        default:
+          col = C.roughOpen;
+      }
+      // le curve passano sopra alle aree, sotto a simboli neri, acqua ed edifici
+      if (contour[i] && linePriority(c) === 0 && c !== Cover.WATER) col = C.contour;
+      put(i, col);
+    }
+  return { size, mpp, rgba, interval };
+}
+
+const PURPLE = '#b4229c';
+
+/** Mappa di base pronta da mostrare: raster + linee del nord, confine e scala. */
+export class OrienteeringMap {
+  readonly base: HTMLCanvasElement;
+  readonly interval: number;
+  private readonly mpp: number;
+  private readonly half: number;
+
+  constructor(grid: CoverGrid, hf: Heightfield, half: number, radius: number) {
+    const size = Math.min(1600, grid.size);
+    const r = renderMapRaster(grid, hf, half, size);
+    this.interval = r.interval;
+    this.mpp = r.mpp;
+    this.half = half;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const g = cv.getContext('2d')!;
+    g.putImageData(new ImageData(r.rgba as Uint8ClampedArray<ArrayBuffer>, size, size), 0, 0);
+    const px = (m: number) => m / r.mpp;
+    const cx = size / 2;
+
+    // linee del nord ogni 250 m
+    g.strokeStyle = 'rgba(0, 80, 200, 0.75)';
+    g.lineWidth = Math.max(1, size / 900);
+    for (let x = 0; x <= half; x += 250)
+      for (const s of x === 0 ? [0] : [-x, x]) {
+        g.beginPath();
+        g.moveTo(cx + px(s), 0);
+        g.lineTo(cx + px(s), size);
+        g.stroke();
+      }
+
+    // fuori dall'area di gioco: velatura e tratteggio viola
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, size, size);
+    g.arc(cx, cx, px(radius), 0, Math.PI * 2, true);
+    g.clip('evenodd');
+    g.fillStyle = 'rgba(255,255,255,0.65)';
+    g.fillRect(0, 0, size, size);
+    g.strokeStyle = 'rgba(180, 34, 156, 0.45)';
+    g.lineWidth = Math.max(1, size / 700);
+    const sp = Math.max(8, size / 80);
+    for (let d = -size; d < size; d += sp) {
+      g.beginPath();
+      g.moveTo(d, size);
+      g.lineTo(d + size, 0);
+      g.stroke();
+    }
+    g.restore();
+    g.strokeStyle = PURPLE;
+    g.lineWidth = Math.max(2, size / 350);
+    g.beginPath();
+    g.arc(cx, cx, px(radius), 0, Math.PI * 2);
+    g.stroke();
+
+    // barra della scala
+    const unit = [100, 200, 250, 500, 1000].find((u) => px(u) > size / 8) ?? 1000;
+    const bx = size * 0.04;
+    const by = size * 0.955;
+    const bw = px(unit);
+    const fs = Math.round(size / 45);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillRect(bx - fs * 0.4, by - fs * 1.6, bw + fs * 0.8, fs * 2.3);
+    g.fillStyle = '#222';
+    g.fillRect(bx, by, bw, Math.max(3, size / 300));
+    g.font = `bold ${fs}px system-ui, sans-serif`;
+    g.textBaseline = 'bottom';
+    g.fillText(`${unit} m`, bx, by - 3);
+
+    // freccia del nord
+    const nx = size * 0.95;
+    const ny = size * 0.05;
+    g.fillStyle = 'rgba(0, 80, 200, 0.9)';
+    g.beginPath();
+    g.moveTo(nx, ny);
+    g.lineTo(nx - fs * 0.5, ny + fs * 1.4);
+    g.lineTo(nx + fs * 0.5, ny + fs * 1.4);
+    g.fill();
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    g.fillText('N', nx, ny + fs * 1.5);
+    this.base = cv;
+  }
+
+  /** Disegna la mappa con il cerchio della lanterna in (tx, tz). */
+  draw(target: HTMLCanvasElement, tx: number, tz: number): void {
+    const size = this.base.width;
+    if (target.width !== size) target.width = target.height = size;
+    const g = target.getContext('2d')!;
+    g.drawImage(this.base, 0, 0);
+    const x = (tx + this.half) / this.mpp;
+    const y = (tz + this.half) / this.mpp;
+    // cerchio di 6 mm a 1:10.000 = 60 m di diametro
+    const r = Math.max(size / 70, 30 / this.mpp);
+    g.strokeStyle = PURPLE;
+    g.lineWidth = Math.max(3, size / 260);
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = PURPLE;
+    g.font = `bold ${Math.round(size / 32)}px system-ui, sans-serif`;
+    g.textAlign = 'left';
+    g.textBaseline = 'bottom';
+    g.fillText('1', x + r * 0.85, y - r * 0.6);
+  }
+}

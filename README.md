@@ -7,7 +7,9 @@ Gioco di orienteering nel browser, su mappe reali.
    sentieri, edifici, pareti rocciose) e l'**altimetria** reale, e costruisce il mondo 3D.
 3. Vieni **paracadutato** nell'area: durante la caduta, e solo allora, vedi la mappa dall'alto e la
    **lanterna** da raggiungere, segnata in rosso. Puoi guidare un po' il paracadute.
-4. A terra hai la vista di una persona, con una bussola. Trova la lanterna!
+4. A terra hai la vista di una persona, con una bussola e una **mappa da orienteering** (stile ISOM: bosco
+   bianco, prati gialli, boscaglia verde, curve di livello) con la lanterna cerchiata in viola. Sulla mappa
+   la tua posizione **non** è segnata: devi capire dove sei da bussola e terreno. Trova la lanterna!
 
 Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi si
 attraversano solo su ponti e guadi; edifici, pareti rocciose e tronchi degli alberi non si attraversano.
@@ -15,6 +17,8 @@ attraversano solo su ponti e guadi; edifici, pareti rocciose e tronchi degli alb
 **Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 70 s di corsa
 continua), mentre camminando o stando fermi si recupera. In discesa si cammina più veloci che in salita.
 Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha recuperato il 30%.
+Con la mappa aperta si cammina soltanto.
+
 La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
@@ -25,6 +29,7 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Muoversi | levetta sinistra | W A S D / frecce |
 | Guardarsi intorno | levetta destra | mouse (clic per catturarlo) |
 | Correre | A o grilletto destro | Shift |
+| Mappa | Y o Back | M o Tab |
 | Pausa | Start | Esc o P |
 
 Si può aprire direttamente un'area con un link: `?lat=45.315&lon=11.69&r=800`.

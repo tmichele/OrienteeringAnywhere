@@ -30,9 +30,11 @@
             <tr><td>Muoversi</td><td>levetta sinistra</td><td>W A S D / frecce</td></tr>
             <tr><td>Guardarsi intorno</td><td>levetta destra</td><td>mouse (clic per catturarlo)</td></tr>
             <tr><td>Correre</td><td>A o grilletto destro</td><td>Shift</td></tr>
+            <tr><td>Mappa</td><td>Y o Back</td><td>M o Tab</td></tr>
             <tr><td>Pausa</td><td>Start</td><td>Esc o P</td></tr>
           </table>
-          <p class="muted">Su telefono e tablet: levetta virtuale a sinistra per muoverti (spinta fino in fondo per correre), a destra per guardarti intorno.</p>
+          <p class="muted">Su telefono e tablet: levetta virtuale a sinistra per muoverti (spinta fino in fondo per correre), a destra per guardarti intorno; pulsante «Mappa» in alto a sinistra.</p>
+          <p class="muted">A terra puoi consultare la mappa da orienteering con la lanterna cerchiata in viola, ma la tua posizione non è segnata: usa bussola e terreno. Con la mappa aperta si cammina soltanto.</p>
           <p class="muted">Bosco, boscaglia, paludi e salite rallentano; in discesa si va più veloci. Fiumi e torrenti si attraversano solo sui ponti.</p>
           <p class="muted">La corsa consuma stamina (in salita molto, in discesa poco); camminando o fermandosi si recupera. Se finisce, bisogna fermarsi a riprendere fiato.</p>
         </details>
@@ -61,6 +63,31 @@
       <div id="msg"></div>
       <div id="stamina" class="hidden" title="Stamina"><div id="stamina-fill"></div></div>
       <div id="credits">© OpenStreetMap contributors · Terrain Tiles: Mapzen / AWS Open Data</div>
+    </div>
+
+    <!-- Mappa da orienteering: niente posizione del giocatore -->
+    <div id="omap" class="hidden">
+      <div class="omap-sheet">
+        <canvas id="omap-canvas"></canvas>
+        <div class="omap-side">
+        <ul class="omap-legend">
+          <li><i style="background:#fff"></i>bosco</li>
+          <li><i style="background:#9ee288"></i>boscaglia</li>
+          <li><i style="background:#ffc846"></i>prato</li>
+          <li><i style="background:#ffd678;box-shadow:inset 0 0 0 3px #ffd678,inset 0 0 0 4px #333"></i>coltivato</li>
+          <li><i style="background:#ffe8a8"></i>terreno aperto</li>
+          <li><i style="background:#ecdec2"></i>abitato</li>
+          <li><i style="background:#50beec;border-color:#0078be"></i>acqua</li>
+          <li><i class="line" style="background:#e8a050;border:2px solid #222"></i>strada</li>
+          <li><i class="line" style="background:#222"></i>carrareccia</li>
+          <li><i class="line" style="background:repeating-linear-gradient(90deg,#222 0 6px,transparent 6px 9px)"></i>sentiero</li>
+          <li><i style="background:#3c3c3c"></i>edificio</li>
+          <li><i class="line" style="background:#c46414"></i>curve ogni <span id="omap-interval"></span></li>
+          <li><i class="ring"></i>lanterna</li>
+        </ul>
+        <p class="omap-hint">Nord in alto. La tua posizione non è segnata.<br />M / Y per chiudere.</p>
+        </div>
+      </div>
     </div>
 
     <!-- Pausa -->

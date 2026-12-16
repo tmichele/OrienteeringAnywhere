@@ -3,7 +3,7 @@
  *
  * Metà sinistra dello schermo: levetta di movimento (spinta fino in fondo = corsa).
  * Metà destra: levetta della visuale. Le levette sono "mobili": la base si sposta dove appoggi il dito.
- * In alto a sinistra un pulsante di pausa.
+ * In alto a sinistra i pulsanti di pausa e della mappa.
  */
 
 const RADIUS = 60; // px: escursione massima della manopola
@@ -98,6 +98,8 @@ export class TouchControls {
   private left: Stick;
   private right: Stick;
   private pauseEdge = false;
+  private mapEdge = false;
+  private mapBtn: HTMLButtonElement;
   /** true se lo schermo è touch (o forzato con ?touch=1). */
   readonly enabled: boolean;
 
@@ -121,6 +123,15 @@ export class TouchControls {
       this.pauseEdge = true;
     });
     this.root.appendChild(pause);
+    this.mapBtn = document.createElement('button');
+    this.mapBtn.className = 'touch-map';
+    this.mapBtn.setAttribute('aria-label', 'Mappa');
+    this.mapBtn.textContent = 'Mappa';
+    this.mapBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.mapEdge = true;
+    });
+    this.root.appendChild(this.mapBtn);
 
     this.root.addEventListener('pointerdown', (e) => {
       const stick = e.clientX < window.innerWidth / 2 ? this.left : this.right;
@@ -163,6 +174,17 @@ export class TouchControls {
   get run(): boolean {
     const v = this.left.value;
     return Math.hypot(v.x, v.y) >= RUN_THRESHOLD;
+  }
+
+  /** Il pulsante della mappa serve solo a terra. */
+  setMapButton(v: boolean): void {
+    this.mapBtn.classList.toggle('hidden', !v);
+  }
+
+  takeMap(): boolean {
+    const m = this.mapEdge;
+    this.mapEdge = false;
+    return m;
   }
 
   takePause(): boolean {

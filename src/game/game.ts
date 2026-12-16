@@ -4,6 +4,7 @@ import { makeBuildings } from '../world/buildings';
 import { Clutter } from '../world/clutter';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
+import { OrienteeringMap } from '../world/omap';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { placeTrees, trunkRadius, Vegetation } from '../world/vegetation';
 import { Input, type InputState } from './input';
@@ -69,6 +70,10 @@ export class Game {
   private elapsed = 0;
   private seed = Date.now() % 100000;
   private worldRoot = new THREE.Group();
+  private omap: OrienteeringMap | null = null;
+  private mapOpen = false;
+  private mapEl = document.getElementById('omap')!;
+  private mapCanvas = document.getElementById('omap-canvas') as HTMLCanvasElement;
 
   private hud = {
     root: document.getElementById('hud')!,
@@ -125,8 +130,16 @@ export class Game {
   private setPhase(p: Phase): void {
     this.phase = p;
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
+    if (p !== 'ground') this.setMapOpen(false);
+    this.input.touch.setMapButton(p === 'ground');
     // joypad virtuali solo durante il gioco attivo
     this.input.touch.setVisible(p === 'fall' || p === 'ground');
+  }
+
+  /** Apre o chiude la mappa da orienteering (solo a terra). */
+  private setMapOpen(open: boolean): void {
+    this.mapOpen = open && !!this.omap;
+    this.mapEl.classList.toggle('hidden', !this.mapOpen);
   }
 
   private resize(): void {
@@ -162,6 +175,8 @@ export class Game {
     if (b) this.worldRoot.add(b);
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
+    this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius);
+    document.getElementById('omap-interval')!.textContent = `${String(this.omap.interval).replace('.', ',')} m`;
   }
 
   private clearWorld(): void {
@@ -177,6 +192,7 @@ export class Game {
     this.vegetation = null;
     this.clutter = null;
     this.reach = null;
+    this.omap = null;
   }
 
   /** Nuova sfida: sceglie atterraggio e lanterna e avvia la caduta. */
@@ -192,6 +208,7 @@ export class Game {
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
     this.flag.position.set(tx, ty, tz);
+    this.omap?.draw(this.mapCanvas, tx, tz);
     this.beacon.group.position.set(tx, ty, tz);
     this.beacon.group.visible = true;
     if (this.boundary) this.boundary.visible = true;
@@ -281,6 +298,7 @@ export class Game {
     if (inp.pause && this.isActive) this.pause();
     else if ((inp.pause || inp.confirm) && this.phase === 'paused') this.resume();
     else if (inp.confirm && (this.phase === 'idle' || this.phase === 'review')) this.hooks.onConfirm?.(this.phase);
+    else if (inp.map && this.phase === 'ground') this.setMapOpen(!this.mapOpen);
 
     if (this.phase === 'fall') this.updateFall(dt, inp);
     else if (this.phase === 'ground') this.updateGround(dt, inp);
@@ -371,7 +389,8 @@ export class Game {
 
   private updateGround(dt: number, inp: InputState): void {
     const p = this.player!;
-    p.update(dt, inp);
+    // leggendo la mappa si cammina soltanto
+    p.update(dt, this.mapOpen ? { ...inp, run: false } : inp);
     this.elapsed += dt;
     this.camera.position.set(p.x, p.y + p.bob, p.z);
     this.camera.rotation.set(p.pitch, p.yaw, 0);

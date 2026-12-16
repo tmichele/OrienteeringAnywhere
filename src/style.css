@@ -303,6 +303,107 @@ details summary {
   }
 }
 
+#omap {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 12px 12px;
+  background: rgba(20, 24, 20, 0.55);
+  pointer-events: none;
+}
+
+#omap.hidden {
+  display: none;
+}
+
+.omap-sheet {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  background: #fbfaf5;
+  color: #222;
+  padding: 10px;
+  border-radius: 6px;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
+  max-height: 100%;
+  position: relative;
+}
+
+#omap-canvas {
+  display: block;
+  width: min(calc(100vh - 110px), calc(100vw - 230px));
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.omap-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.omap-legend i {
+  display: inline-block;
+  width: 22px;
+  height: 13px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 1px solid #bbb;
+  box-sizing: border-box;
+}
+
+.omap-legend i.line {
+  height: 5px;
+  vertical-align: 2px;
+  border: none;
+}
+
+.omap-legend i.ring {
+  width: 15px;
+  height: 15px;
+  border: 3px solid #b4229c;
+  border-radius: 50%;
+  margin-left: 4px;
+  margin-right: 11px;
+}
+
+.omap-side {
+  width: 170px;
+}
+
+.omap-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #666;
+}
+
+@media (max-aspect-ratio: 5/4) {
+  .omap-sheet {
+    flex-direction: column;
+  }
+
+  #omap-canvas {
+    width: min(calc(100vw - 44px), calc(100vh - 260px));
+  }
+
+  .omap-side {
+    width: auto;
+  }
+
+  .omap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    line-height: 1.6;
+  }
+
+}
+
 #credits {
   position: absolute;
   bottom: 4px;
@@ -399,6 +500,18 @@ dd {
   height: 48px;
   padding: 0;
   border-radius: 50%;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.touch-map {
+  position: absolute;
+  top: 106px;
+  left: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
   font-weight: 700;
   background: rgba(0, 0, 0, 0.35);
   border: 2px solid rgba(255, 255, 255, 0.45);
