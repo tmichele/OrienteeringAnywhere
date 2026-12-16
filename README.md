@@ -30,10 +30,17 @@ funziona anche dalla cima degli alberi e dalle finestre.
 
 **Segnaposto e lente:** punta col mirino una casa o un albero (anche col binocolo, dalla cima di un albero
 o da una finestra) e premi Q / RB / «Segna»: sopra compare un palo con bandierina e un numero visibile da
-lontano; ripeti sullo stesso oggetto per toglierlo. Sulla mappa una lente d'ingrandimento (2–6×) segue
-mouse, dito o levetta destra; con un clic o un tocco su una casa o su un albero scalabile (i cerchi verdi)
-metti un segnaposto con una lettera. I segnaposto della mappa e quelli del mondo sono indipendenti: la
+lontano; per toglierlo ripeti sullo stesso oggetto o punta direttamente il palo o il numero. Sulla mappa una
+lente d'ingrandimento (2–6×) segue mouse, dito o levetta destra; con un clic o un tocco su una casa o su un
+albero scalabile (i cerchi verdi) metti un segnaposto con una lettera, e cliccando di nuovo la casa o il
+segnaposto stesso lo togli. I segnaposto della mappa e quelli del mondo sono indipendenti: la
 mappa continua a non mostrare dove sei.
+
+**Bici e monopattini:** sulle strade si trovano bici e monopattini parcheggiati, liberi da usare: avvicinati
+e premi E / X / «Sali». Si va solo sulle strade asfaltate (non su sentieri, carrarecce o prati): al bordo il
+mezzo si ferma. In bici si va a ~23 km/h (più sprintando), si scende veloci ma in salita si fatica e si
+consuma stamina; il monopattino è elettrico, va a ~22 km/h costanti e non stanca. Per scendere premi di
+nuovo E / X / «Scendi»: il mezzo resta lì dove l'hai lasciato.
 
 **Meteo:** a ogni partita il tempo cambia (sereno, poco nuvoloso, variabile, nuvoloso) con un vento di
 direzione e forza casuali. Le nuvole attraversano il cielo e le loro ombre scorrono su colline, boschi e
@@ -51,7 +58,7 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Guardarsi intorno | levetta destra | mouse (clic per catturarlo) |
 | Correre | A o grilletto destro | Shift |
 | Mappa | Y o Back | M o Tab |
-| Arrampicarsi / entrare / uscire | X | E |
+| Arrampicarsi / entrare / uscire / salire e scendere da bici e monopattino | X | E |
 | Binocolo | LB (tenuto) | tasto destro del mouse (tenuto) o B |
 | Segnaposto (casa o albero nel mirino; sulla mappa: al centro della lente) | RB | Q |
 | Lente sulla mappa: muovere / zoom | levetta destra / croce su-giù | mouse / rotella o + − |

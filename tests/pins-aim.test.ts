@@ -49,3 +49,29 @@ describe('mira', () => {
     expect(rayTerrain(hill, [0, 20, 0], [0, 1, 0], 1000)).toBeNull();
   });
 });
+
+import * as THREE from 'three';
+import { pinShapeHit } from '../src/game/pins';
+import { poleAimError } from '../src/world/waypoints';
+
+describe('rimozione dei segnaposto', () => {
+  it('sulla mappa: clic sulla testa con la lettera o sul gambo, non accanto', () => {
+    const s = 26; // raggio della testa in pixel della mappa
+    expect(pinShapeHit(500, 500 - 1.9 * s, 500, 500, s)).toBe(true); // centro della testa
+    expect(pinShapeHit(500 + s * 0.9, 500 - 2.2 * s, 500, 500, s)).toBe(true); // bordo della testa
+    expect(pinShapeHit(503, 490, 500, 500, s)).toBe(true); // gambo, vicino alla punta
+    expect(pinShapeHit(500 + 3 * s, 500, 500, 500, s)).toBe(false);
+    expect(pinShapeHit(500, 500 - 4 * s, 500, 500, s)).toBe(false);
+  });
+
+  it('nel mondo: puntando il palo o il numero, anche da lontano', () => {
+    const o = new THREE.Vector3(0, 2, 0);
+    const hit = (tx: number, ty: number, tz: number) =>
+      poleAimError(o, new THREE.Vector3(tx, ty, tz).sub(o).normalize(), 100, 10, 0) < Infinity;
+    expect(hit(100, 12, 0)).toBe(true); // il palo
+    expect(hit(100, 17, 0)).toBe(true); // il numero sopra il palo
+    expect(hit(100, 2, 0)).toBe(false); // sotto, verso la casa
+    expect(hit(100, 12, 30)).toBe(false); // di lato
+    expect(hit(-100, 12, 0)).toBe(false); // alle spalle
+  });
+});

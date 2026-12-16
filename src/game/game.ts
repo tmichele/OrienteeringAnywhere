@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FAR_HALF, type WorldData } from '../data/worlddata';
+import { COVER_INFO } from '../data/landcover';
 import { makeBuildings, type BuildingRef, type Enterable } from '../world/buildings';
 import { Waypoints } from '../world/waypoints';
 import { Clutter } from '../world/clutter';
@@ -7,6 +8,7 @@ import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
 import { OrienteeringMap } from '../world/omap';
 import { makeRoom } from '../world/room';
+import { makeVehicleModel, vehicleMaterial } from '../world/vehicleModels';
 import { Weather } from '../world/weather';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
@@ -14,6 +16,7 @@ import { floorName, nearestClimbable, nearestEnterable } from './interact';
 import { rayTerrain } from './aim';
 import { BINO_ZOOM, BinocularsView, handShake } from './binoculars';
 import { MapView } from './mapview';
+import { canRide, placeVehicles, rideStamina, rideTarget, VEHICLE_INFO, type VehicleSpot } from './vehicles';
 import { pointInRing, type Landmark } from './pins';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
@@ -29,7 +32,19 @@ type Mode =
   /** Salita (dir 1) o discesa (dir -1) lungo il tronco; t va da 0 (a terra) a 1 (in cima). */
   | { kind: 'climb'; tree: TreeSpot; t: number; dir: 1 | -1; ax: number; az: number; base: number; top: number }
   | { kind: 'tree'; tree: TreeSpot; ax: number; az: number; base: number; top: number }
-  | { kind: 'indoor'; b: Enterable; win: number; floor: number; y: number; armed: boolean };
+  | { kind: 'indoor'; b: Enterable; win: number; floor: number; y: number; armed: boolean }
+  | { kind: 'ride'; v: Vehicle; speed: number; steer: number };
+
+/** Bici o monopattino sul territorio: dove è adesso e dove era all'inizio della partita. */
+interface Vehicle extends VehicleSpot {
+  home: VehicleSpot;
+  obj: THREE.Mesh;
+}
+
+const PARKED_LEAN = 0.2; // inclinazione sul cavalletto
+/** Inclinazione del mezzo sulla pendenza, contenuta: sui DEM ripidi il manubrio finirebbe addosso. */
+const tilt = (g: number) => Math.max(-0.25, Math.min(0.25, Math.atan(g)));
+const MOUNT_DIST = 2;
 
 const CLIMB_UP = 1.5; // m/s
 const CLIMB_DOWN = 2.6; // m/s
@@ -103,6 +118,8 @@ export class Game {
   private buildingGroup: THREE.Object3D | null = null;
   private flashTimer = 0;
   private raycaster = new THREE.Raycaster();
+  private vehicles: Vehicle[] = [];
+  private offRoadNote = 0;
   private mode: Mode = { kind: 'walk' };
   private climbTrees: TreeSpot[] = [];
   private enterable: Enterable[] = [];
@@ -181,6 +198,9 @@ export class Game {
         look: (yaw: number, pitch: number) => {
           if (this.player) Object.assign(this.player, { yaw, pitch });
         },
+        vehicles: () => this.vehicles.map((v) => [v.x, v.z, v.yaw, v.kind]),
+        pos: () => (this.player ? [this.player.x, this.player.z, this.player.yaw, this.player.y] : null),
+        wpPos: () => this.waypoints.items.map((w) => [w.x, w.y, w.z]),
         weather: () => ({ name: this.weather.preset.name, shade: this.weather.shade, wind: this.weather.windName() }),
       };
     }
@@ -238,6 +258,13 @@ export class Game {
     cam.updateMatrixWorld();
     const o = cam.position;
     const d = cam.getWorldDirection(new THREE.Vector3());
+    // puntando un segnaposto (palo, bandierina o numero) lo si toglie
+    const aimed = this.waypoints.aimed(o, d, this.camera.fov / VFOV);
+    if (aimed) {
+      this.waypoints.remove(aimed);
+      this.flash(`Segnaposto ${aimed.n} tolto`);
+      return;
+    }
     const hf = this.world.hf;
     const far = rayTerrain((x, z) => hf.heightAt(x, z), [o.x, o.y, o.z], [d.x, d.y, d.z], 3000) ?? 3000;
     this.raycaster.set(o, d);
@@ -336,6 +363,15 @@ export class Game {
     this.buildingRefs = b?.all ?? [];
     this.buildingGroup = b?.group ?? null;
     if (b) this.worldRoot.add(b.group);
+    // bici e monopattini lungo le strade raggiungibili
+    const reach = this.reach;
+    this.vehicles = placeVehicles(data.grid, (x, z) => reach.ok(x, z), data.area.radius, rng(17)).map((s, i) => {
+      const v: Vehicle = { ...s, home: { ...s }, obj: makeVehicleModel(s.kind, i) };
+      this.worldRoot.add(v.obj);
+      this.parkVehicle(v);
+      return v;
+    });
+    this.weather.shadeMaterial(vehicleMaterial());
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
     // ombre delle nuvole su terreno, alberi, edifici, erba
@@ -359,7 +395,7 @@ export class Game {
     this.beacon.group.traverse((o) => keep.add(o));
     this.worldRoot.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry && !keep.has(o)) m.geometry.dispose();
+      if (m.geometry && !keep.has(o) && !o.userData.keepGeometry) m.geometry.dispose();
     });
     this.worldRoot.clear();
     this.track = null;
@@ -371,6 +407,7 @@ export class Game {
     this.waypoints.clear();
     this.buildingRefs = [];
     this.buildingGroup = null;
+    this.vehicles = [];
     this.climbTrees = [];
     this.enterable = [];
   }
@@ -392,6 +429,11 @@ export class Game {
     this.flag.position.set(tx, ty, tz);
     this.mapView.setTarget(tx, tz);
     this.waypoints.clear();
+    // i mezzi tornano ai loro posti
+    for (const v of this.vehicles) {
+      Object.assign(v, v.home);
+      this.parkVehicle(v);
+    }
     this.beacon.group.position.set(tx, ty, tz);
     this.beacon.group.visible = true;
     if (this.boundary) this.boundary.visible = true;
@@ -625,7 +667,7 @@ export class Game {
     else if (msg.textContent === BOUNDARY || msg.textContent === BREATH) msg.textContent = '';
 
     const [tx, tz] = this.placement!.target;
-    if (this.mode.kind === 'walk' && Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);
+    if ((this.mode.kind === 'walk' || this.mode.kind === 'ride') && Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);
   }
 
   private setMode(m: Mode): void {
@@ -651,9 +693,20 @@ export class Game {
       // leggendo la mappa si cammina soltanto
       p.update(dt, this.mapOpen ? { ...inp, run: false } : inp);
       cam.position.set(p.x, p.y + p.bob, p.z);
-      const tree = nearestClimbable(this.climbTrees, p.x, p.z);
-      const bld = tree ? null : nearestEnterable(this.enterable, p.x, p.z);
-      if (tree) {
+      const veh = this.nearestVehicle(p.x, p.z);
+      const tree = veh ? null : nearestClimbable(this.climbTrees, p.x, p.z);
+      const bld = veh || tree ? null : nearestEnterable(this.enterable, p.x, p.z);
+      if (veh) {
+        const info = VEHICLE_INFO[veh.kind];
+        this.prompt(`E / X: sali ${info.onIt}`, 'Sali');
+        if (inp.action) {
+          this.setMode({ kind: 'ride', v: veh, speed: 0, steer: 0 });
+          // in sella, sulla strada dov'è parcheggiato, nella direzione del manubrio
+          p.setPosition(veh.x, veh.z);
+          p.yaw = veh.yaw;
+          p.pitch = 0;
+        }
+      } else if (tree) {
         this.prompt('E / X: arrampicati sull’albero', 'Arrampicati');
         if (inp.action) {
           if (p.exhausted) return;
@@ -674,6 +727,11 @@ export class Game {
           this.faceWindow();
         }
       } else this.prompt('', null);
+      return;
+    }
+
+    if (m.kind === 'ride') {
+      this.updateRide(m, dt, inp);
       return;
     }
 
@@ -737,6 +795,104 @@ export class Game {
       `${floorName(m.floor)} (${b.floors} piani) · finestra verso ${w.dir}\n${keys}: cambia piano / finestra · E / X: esci`,
       'Esci',
     );
+  }
+
+  /** Il mezzo libero più vicino, entro portata. */
+  private nearestVehicle(x: number, z: number): Vehicle | null {
+    let best: Vehicle | null = null;
+    let bd = MOUNT_DIST;
+    for (const v of this.vehicles) {
+      const d = Math.hypot(v.x - x, v.z - z);
+      if (d < bd) {
+        bd = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  /** Mezzo parcheggiato: a terra, inclinato sul cavalletto. */
+  private parkVehicle(v: Vehicle): void {
+    const hf = this.world!.hf;
+    const h = hf.heightAt(v.x, v.z);
+    // segue la pendenza della strada (muso in su in salita)
+    const g = (hf.heightAt(v.x - Math.sin(v.yaw) * 0.6, v.z - Math.cos(v.yaw) * 0.6) - hf.heightAt(v.x + Math.sin(v.yaw) * 0.6, v.z + Math.cos(v.yaw) * 0.6)) / 1.2;
+    v.obj.position.set(v.x, h, v.z);
+    v.obj.rotation.set(tilt(g), v.yaw, PARKED_LEAN, 'YXZ');
+  }
+
+  /** In sella: si sterza con la visuale e con la levetta, si va solo su strada. */
+  private updateRide(m: Extract<Mode, { kind: 'ride' }>, dt: number, inp: InputState): void {
+    const p = this.player!;
+    const v = m.v;
+    const info = VEHICLE_INFO[v.kind];
+    const hf = this.world!.hf;
+    const R = this.world!.area.radius;
+    // sterzo: levetta sinistra destra/sinistra, più dolce ad alta velocità
+    const steerRate = 1.9 / (1 + Math.abs(m.speed) / 6);
+    m.steer += (-inp.moveX - m.steer) * Math.min(1, dt * 6);
+    p.yaw += m.steer * steerRate * dt;
+    p.look(inp);
+    const fx = -Math.sin(p.yaw);
+    const fz = -Math.cos(p.yaw);
+    const h0 = hf.heightAt(p.x, p.z);
+    const grade = hf.heightAt(p.x + fx * 2, p.z + fz * 2) - h0;
+    const g = grade / 2;
+    const target = rideTarget(v.kind, inp.moveY, inp.run && !this.mapOpen, g, p.exhausted);
+    const acc = target > m.speed ? 2.6 : 6;
+    m.speed += Math.max(-acc * dt, Math.min(acc * dt, target - m.speed));
+    // avanzamento: pieno, poi lungo i soli assi (scivola lungo il bordo della strada,
+    // rallentando quanto più si punta fuori)
+    const step = m.speed * dt;
+    const ok = (x: number, z: number) => Math.hypot(x, z) < R && canRide(this.world!.grid.at(x, z));
+    const tries: [number, number, number][] = [
+      [p.x + fx * step, p.z + fz * step, 1],
+      [p.x + fx * step, p.z, Math.abs(fx)],
+      [p.x, p.z + fz * step, Math.abs(fz)],
+    ];
+    let moved = false;
+    if (Math.abs(step) > 1e-4) {
+      for (const [x, z, part] of tries) {
+        if (part > 0.35 && ok(x, z)) {
+          p.ride(x, z, dt, info.eye);
+          if (part < 1) m.speed *= Math.max(0, 1 - (1 - part) * dt * 3);
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) {
+        m.speed = 0;
+        if (performance.now() - this.offRoadNote > 2500) {
+          this.offRoadNote = performance.now();
+          this.flash(`Fuori strada: con ${v.kind === 'bike' ? 'la bici' : 'il monopattino'} si va solo sulle strade`);
+        }
+      }
+    }
+    if (!moved) p.ride(p.x, p.z, dt, info.eye);
+    p.spend(rideStamina(v.kind, Math.abs(m.speed), g, inp.run) * dt);
+
+    // il mezzo sotto il giocatore, un po' avanti: il manubrio si vede guardando in basso
+    v.x = p.x + fx * 0.22;
+    v.z = p.z + fz * 0.22;
+    v.yaw = p.yaw;
+    v.obj.position.set(v.x, hf.heightAt(v.x, v.z), v.z);
+    v.obj.rotation.set(tilt(g), p.yaw, m.steer * 0.12 * Math.min(1, Math.abs(m.speed) / 4), 'YXZ');
+    const bob = Math.sin(performance.now() / 160) * 0.012 * Math.min(1, Math.abs(m.speed) / 3);
+    this.camera.position.set(p.x, p.y + bob, p.z);
+    this.prompt(`In ${v.kind === 'bike' ? 'bicicletta' : 'monopattino'} · ${(Math.abs(m.speed) * 3.6).toFixed(0)} km/h · solo su strada · E / X: scendi`, 'Scendi');
+
+    if (inp.action) {
+      // scende di lato, se c'è spazio; il mezzo resta parcheggiato lì
+      const rx = Math.cos(p.yaw);
+      const rz = -Math.sin(p.yaw);
+      const sx = p.x + rx * 0.9;
+      const sz = p.z + rz * 0.9;
+      v.x = p.x;
+      v.z = p.z;
+      if (Math.hypot(sx, sz) < R && COVER_INFO[this.world!.grid.at(sx, sz)].speed > 0) p.setPosition(sx, sz);
+      this.parkVehicle(v);
+      this.setMode({ kind: 'walk' });
+    }
   }
 
   /** Dentro un edificio: guarda fuori dalla finestra corrente. */

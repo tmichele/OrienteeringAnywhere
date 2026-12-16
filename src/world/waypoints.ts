@@ -56,6 +56,23 @@ export class Waypoints {
     this.flagGeo.computeVertexNormals();
   }
 
+  /**
+   * Segnaposto puntato dal raggio (o, d): il palo con la bandierina e il numero sopra.
+   * Tolleranza in proporzione alla distanza, così si prende anche da lontano.
+   */
+  aimed(o: THREE.Vector3, d: THREE.Vector3, zoom = 1): Waypoint | undefined {
+    let best: Waypoint | undefined;
+    let bestErr = Infinity;
+    for (const w of this.items) {
+      const err = poleAimError(o, d, w.x, w.y, w.z, zoom);
+      if (err < bestErr) {
+        bestErr = err;
+        best = w;
+      }
+    }
+    return best;
+  }
+
   /** Segnaposto già presente vicino a (x, z), entro r metri. */
   find(x: number, z: number, r = 3): Waypoint | undefined {
     return this.items.find((w) => Math.hypot(w.x - x, w.z - z) < r);
@@ -99,4 +116,27 @@ export class Waypoints {
   update(zoom: number): void {
     for (const w of this.items) (w.obj.children[2] as THREE.Sprite).scale.set(0.034 * zoom, 0.045 * zoom, 1);
   }
+}
+
+/**
+ * Quanto il raggio (o, d) manca il segnaposto piantato in (x, y, z): asse del palo
+ * più il numero sopra, che sullo schermo resta grande anche da lontano. Infinity se
+ * il raggio non lo prende.
+ */
+export function poleAimError(o: THREE.Vector3, d: THREE.Vector3, x: number, y: number, z: number, zoom = 1): number {
+  const hx = x - o.x;
+  const hz = z - o.z;
+  const hd = Math.hypot(d.x, d.z);
+  if (hd < 1e-6) return Infinity;
+  // punto del raggio più vicino all'asse verticale del segnaposto
+  const t = (hx * d.x + hz * d.z) / (hd * hd);
+  if (t <= 0) return Infinity;
+  const side = Math.hypot(o.x + d.x * t - x, o.z + d.z * t - z);
+  const py = o.y + d.y * t;
+  const dist = Math.hypot(hx, hz);
+  const tol = Math.max(0.8, dist * 0.035 * zoom);
+  const top = y + POLE + 0.3 + dist * 0.07 * zoom;
+  const vErr = py < y - 0.5 ? y - 0.5 - py : py > top ? py - top : 0;
+  const err = side + vErr;
+  return err < tol ? err : Infinity;
 }

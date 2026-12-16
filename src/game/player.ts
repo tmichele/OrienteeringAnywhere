@@ -92,6 +92,25 @@ export class Player {
     this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + inp.lookPitch));
   }
 
+  /** In sella: sposta il giocatore (senza le regole del cammino), conta la distanza, alza la visuale. */
+  ride(x: number, z: number, dt: number, eye: number): void {
+    const moved = Math.hypot(x - this.x, z - this.z);
+    this.distance += moved;
+    this.speed = dt > 0 ? moved / dt : 0;
+    this.x = x;
+    this.z = z;
+    const target = this.ground.heightAt(x, z) + eye;
+    this.y += (target - this.y) * Math.min(1, dt * 12);
+    this.bob *= Math.max(0, 1 - dt * 8);
+  }
+
+  /** Mette il giocatore in (x, z) senza azzerare stamina e distanza (scendendo da un mezzo). */
+  setPosition(x: number, z: number): void {
+    [x, z] = this.collide(x, z);
+    this.x = x;
+    this.z = z;
+  }
+
   /** Fermi: si recupera fiato. */
   rest(dt: number): void {
     this.setStamina(this.stamina - staminaRate('still', 0) * dt);

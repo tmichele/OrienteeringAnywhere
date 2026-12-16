@@ -41,6 +41,15 @@ export function nearestLandmark(list: Landmark[], x: number, z: number, r: numbe
   return best;
 }
 
+/**
+ * Il punto (px, py) cade sulla goccia disegnata del segnaposto con la punta in (x, y)?
+ * s = raggio della testa (vedi OrienteeringMap.drawPin): testa in (x, y - 1.9 s), punta in (x, y).
+ */
+export function pinShapeHit(px: number, py: number, x: number, y: number, s: number): boolean {
+  if (Math.hypot(px - x, py - (y - 1.9 * s)) < s * 1.25) return true; // testa (con un po' di margine)
+  return Math.abs(px - x) < s * 0.7 && py <= y + s * 0.3 && py >= y - 1.9 * s; // gambo e punta
+}
+
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /**

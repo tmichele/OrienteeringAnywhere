@@ -1,5 +1,5 @@
 import type { MapPin, OrienteeringMap } from '../world/omap';
-import { togglePin, type Landmark } from './pins';
+import { pinShapeHit, togglePin, type Landmark } from './pins';
 
 const LENS_CSS = 220; // diametro della lente sullo schermo (px CSS)
 export const ZOOM_MIN = 2;
@@ -104,7 +104,18 @@ export class MapView {
   pinAtLens(): MapPin | null {
     if (!this.omap) return null;
     const size = this.omap.base.width;
-    const [x, z] = this.omap.toWorld(this.lx * size, this.ly * size);
+    const px = this.lx * size;
+    const py = this.ly * size;
+    // clic sul disegno di un segnaposto (testa con la lettera o gambo): lo toglie
+    for (let i = this.pins.length - 1; i >= 0; i--) {
+      const [x, y] = this.omap.toPx(this.pins[i].x, this.pins[i].z);
+      if (pinShapeHit(px, py, x, y, this.omap.pinSize)) {
+        this.pins = this.pins.filter((_, k) => k !== i);
+        this.redraw();
+        return null;
+      }
+    }
+    const [x, z] = this.omap.toWorld(px, py);
     const before = this.pins.length;
     this.pins = togglePin(this.pins, x, z, this.landmarks, SNAP);
     this.redraw();

@@ -345,10 +345,15 @@ export class OrienteeringMap {
     for (const p of pins) this.drawPin(g, p);
   }
 
+  /** Raggio della testa dei segnaposto, in pixel della mappa. */
+  get pinSize(): number {
+    return this.base.width / 60;
+  }
+
   /** Segnaposto a goccia arancione con la lettera, la punta sul punto segnato. */
   private drawPin(g: CanvasRenderingContext2D, p: MapPin): void {
     const [x, y] = this.toPx(p.x, p.z);
-    const s = this.base.width / 60; // raggio della testa
+    const s = this.pinSize;
     g.save();
     g.translate(x, y);
     g.beginPath();
