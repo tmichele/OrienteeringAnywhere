@@ -154,7 +154,7 @@ export class Game {
         stamina: (v: number) => {
           if (this.player) this.player.stamina = v;
         },
-        climbables: () => this.climbTrees.map((t) => [t.x, t.z, stepsSide(t), trunkRadius(t)]),
+        climbables: () => this.climbTrees.map((t) => [t.x, t.z, stepsSide(t), trunkRadius(t), t.kind]),
         enterables: () => this.enterable.map((b) => ({ floors: b.floors, windows: b.windows })),
         mode: () => this.mode.kind,
         look: (yaw: number, pitch: number) => {

@@ -37,6 +37,9 @@ const MAX_CLIMBABLE = 250;
 
 /** Raggio del tronco (m) usato per le collisioni; i cespugli si attraversano. Coerente con makeParts(). */
 export function trunkRadius(s: TreeSpot): number {
+  // gli alberi scalabili hanno il tronco più grosso (vedi makeClimbGeometries)
+  if (s.climbable && s.kind === 'broadleaf') return 0.38 * s.scale;
+  if (s.climbable && s.kind === 'conifer') return 0.3 * s.scale;
   switch (s.kind) {
     case 'broadleaf':
       return 0.28 * s.scale;
@@ -136,6 +139,9 @@ function colored(parts: [THREE.BufferGeometry, number][]): THREE.BufferGeometry 
 }
 
 const BROWN = 0x5a4632;
+const BARK = 0x857059;
+/** Altezza del tronco (prima dei rami) dell'albero scalabile a foglie larghe. */
+const OAK_TRUNK = 3.0;
 const trunk = (h: number, r: number, seg: number) => new THREE.CylinderGeometry(r * 0.7, r, h, seg, 1, true).translate(0, h / 2, 0);
 
 /** Geometrie per ogni tipo di albero: versione dettagliata (vicino) e semplificata (lontano). */
@@ -181,6 +187,73 @@ function makeGeometries(): Record<TreeSpot['kind'], { hi: THREE.BufferGeometry; 
   };
 }
 
+type V3 = [number, number, number];
+
+/** Ramo: cilindro aperto da a a b, che si assottiglia da r0 a r1. */
+function limb(a: V3, b: V3, r0: number, r1: number, seg: number): THREE.BufferGeometry {
+  const va = new THREE.Vector3(...a);
+  const vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va);
+  const len = dir.length();
+  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+  const mid = va.add(vb).multiplyScalar(0.5);
+  return g.translate(mid.x, mid.y, mid.z);
+}
+
+/**
+ * Alberi scalabili, ben riconoscibili: una grande latifoglia ramificata (tronco grosso, cinque rami
+ * aperti ciascuno con la sua chioma) e una vecchia conifera dal tronco nudo con palchi di rami secchi.
+ * Cime alla stessa quota di treeTop().
+ */
+function makeClimbGeometries(): { broadleaf: { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry }; conifer: { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry } } {
+  const oak = (detail: 0 | 1, seg: number) => {
+    // corteccia più chiara degli altri alberi: si notano anche nel bosco fitto
+    const parts: [THREE.BufferGeometry, number][] = [[trunk(OAK_TRUNK, 0.38, seg + 1), BARK]];
+    parts.push([limb([0, OAK_TRUNK - 0.2, 0], [0.2, 9.6, -0.1], 0.26, 0.12, seg), BARK]);
+    const greens = [0x3d6a2a, 0x47762f, 0x416f2b];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + 0.3;
+      // rami bassi e aperti, quasi all'altezza degli occhi
+      const h0 = 2.2 + (k % 2) * 0.55;
+      const elbow: V3 = [Math.cos(a) * 1.9, h0 + 1.3, Math.sin(a) * 1.9];
+      const end: V3 = [Math.cos(a) * 3.5, 6.3 + (k % 3) * 0.5, Math.sin(a) * 3.5];
+      parts.push([limb([Math.cos(a) * 0.2, h0, Math.sin(a) * 0.2], elbow, 0.24, 0.16, seg), BARK]);
+      parts.push([limb(elbow, end, 0.16, 0.08, seg), BARK]);
+      // rametti secondari
+      for (const side of [-1, 1]) {
+        const b = a + side * 0.9;
+        parts.push([limb(elbow, [elbow[0] + Math.cos(b) * 1.5, elbow[1] + 1.6, elbow[2] + Math.sin(b) * 1.5], 0.08, 0.035, Math.max(3, seg - 2)), BARK]);
+      }
+      const r = 1.9 + (k % 2) * 0.35;
+      parts.push([new THREE.IcosahedronGeometry(r, detail).translate(end[0], end[1] + 1.1, end[2]), greens[k % 3]]);
+    }
+    parts.push([new THREE.IcosahedronGeometry(2.6, detail).scale(1, 0.95, 1).translate(0.2, 11.1, -0.1), 0x447330]);
+    return colored(parts);
+  };
+  const spruce = (seg: number, stubs: boolean) => {
+    const parts: [THREE.BufferGeometry, number][] = [[trunk(12.5, 0.3, seg + 1), BROWN]];
+    if (stubs)
+      for (let l = 0; l < 5; l++) {
+        const h = 1.9 + l * 0.85;
+        const len = 1.7 - l * 0.12;
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2 + l * 0.7;
+          const r = 0.27 * (1 - 0.3 * (h / 12.5));
+          parts.push([limb([Math.cos(a) * r, h, Math.sin(a) * r], [Math.cos(a) * len, h - 0.35, Math.sin(a) * len], 0.06, 0.025, 4), 0x6b5843]);
+        }
+      }
+    parts.push([new THREE.ConeGeometry(2.9, 5.5, 9).translate(0, 8.0, 0), 0x24452a]);
+    parts.push([new THREE.ConeGeometry(2.2, 4.6, 9).translate(0, 10.6, 0), 0x27492c]);
+    parts.push([new THREE.ConeGeometry(1.4, 4.3, 9).translate(0, 12.6, 0), 0x2b4e2f]);
+    return colored(parts);
+  };
+  return {
+    broadleaf: { hi: oak(1, 6), lo: oak(0, 3) },
+    conifer: { hi: spruce(6, true), lo: spruce(3, false) },
+  };
+}
+
 /** Distanza (m) dal centro del blocco entro cui si usano gli alberi dettagliati. */
 const HI_DIST = 330;
 
@@ -201,6 +274,7 @@ export class Vegetation {
   constructor(spots: TreeSpot[], half: number) {
     this.group.name = 'vegetation';
     const geos = makeGeometries();
+    const climbGeos = makeClimbGeometries();
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     const nChunks = Math.ceil((2 * half) / CHUNK);
     const buckets = new Map<number, TreeSpot[]>();
@@ -224,10 +298,19 @@ export class Vegetation {
       const lo = new THREE.Group();
       const cx = (k % nChunks) * CHUNK - half + CHUNK / 2;
       const cz = Math.floor(k / nChunks) * CHUNK - half + CHUNK / 2;
-      for (const kind of ['broadleaf', 'conifer', 'bush', 'fruit'] as const) {
-        const items = list.filter((s) => s.kind === kind);
+      const variants = [
+        ...(['broadleaf', 'conifer', 'bush', 'fruit'] as const).map((kind) => ({
+          geo: geos[kind],
+          items: list.filter((s) => s.kind === kind && !s.climbable),
+        })),
+        ...(['broadleaf', 'conifer'] as const).map((kind) => ({
+          geo: climbGeos[kind],
+          items: list.filter((s) => s.kind === kind && s.climbable),
+        })),
+      ];
+      for (const { geo, items } of variants) {
         if (!items.length) continue;
-        const ims = [new THREE.InstancedMesh(geos[kind].hi, mat, items.length), new THREE.InstancedMesh(geos[kind].lo, mat, items.length)];
+        const ims = [new THREE.InstancedMesh(geo.hi, mat, items.length), new THREE.InstancedMesh(geo.lo, mat, items.length)];
         const rand = rng(seed++);
         items.forEach((s, i) => {
           q.setFromAxisAngle(up, s.rot);
@@ -281,12 +364,19 @@ export function makeClimbSteps(spots: TreeSpot[]): THREE.Mesh | null {
     const a = stepsSide(s);
     const dx = Math.cos(a);
     const dz = Math.sin(a);
-    const r0 = trunkRadius(s);
-    const trunkH = (s.kind === 'broadleaf' ? 7 : 4) * s.scale * s.stretch;
+    const vs = s.scale * s.stretch;
     const top = crownBase(s) + 1;
     q.setFromAxisAngle(up, -a);
     for (let h = 0.55; h < top; h += 0.42) {
-      const r = r0 * (1 - 0.3 * Math.min(1, h / trunkH)) + 0.04;
+      // raggio del tronco a quella quota, come in makeClimbGeometries()
+      const hh = h / vs;
+      const rm =
+        s.kind === 'broadleaf'
+          ? hh < OAK_TRUNK
+            ? 0.38 * (1 - 0.3 * (hh / OAK_TRUNK))
+            : Math.max(0.12, 0.26 - (0.14 * (hh - OAK_TRUNK + 0.2)) / (9.8 - OAK_TRUNK))
+          : 0.3 * (1 - 0.3 * Math.min(1, hh / 12.5));
+      const r = rm * s.scale + 0.04;
       m.compose(new THREE.Vector3(s.x + dx * r, s.y - 0.2 + h, s.z + dz * r), q, new THREE.Vector3(1, 1, 1));
       // la tavoletta è lunga lungo la tangente del tronco
       parts.push(plank.clone().rotateY(Math.PI / 2).applyMatrix4(m));
@@ -294,5 +384,5 @@ export function makeClimbSteps(spots: TreeSpot[]): THREE.Mesh | null {
   }
   if (!parts.length) return null;
   const geo = mergeGeometries(parts, false)!;
-  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xa3824f }));
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xc9a467 }));
 }

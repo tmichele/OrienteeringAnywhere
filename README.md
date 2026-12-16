@@ -19,7 +19,8 @@ continua), mentre camminando o stando fermi si recupera. In discesa si cammina p
 Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha recuperato il 30%.
 Con la mappa aperta si cammina soltanto.
 
-**Punti panoramici:** alcuni alberi grandi hanno dei pioli di legno sul tronco: ci si arrampica fino in
+**Punti panoramici:** alcuni alberi grandi, ben riconoscibili (latifoglie con grossi rami aperti e corteccia
+chiara, vecchie conifere dal tronco nudo con palchi di rami secchi), hanno dei pioli di legno: ci si arrampica fino in
 cima per vedere sopra il bosco. Negli edifici di due o più piani si può entrare, salire di piano e
 affacciarsi alle finestre di ogni lato per capire dove ci si trova. Arrampicarsi e fare le scale costa stamina.
 
