@@ -255,9 +255,9 @@ export class Vegetation {
   }
 
   /** Sceglie per ogni blocco la versione dettagliata o semplificata in base alla distanza dalla camera. */
-  updateLod(cam: THREE.Vector3): void {
+  updateLod(cam: THREE.Vector3, range = 1): void {
     for (const c of this.chunks) {
-      const near = c.center.distanceTo(cam) < HI_DIST;
+      const near = c.center.distanceTo(cam) < HI_DIST * range;
       c.hi.visible = near;
       c.lo.visible = !near;
     }

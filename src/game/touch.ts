@@ -101,6 +101,8 @@ export class TouchControls {
   private mapEdge = false;
   private mapBtn: HTMLButtonElement;
   private actionEdge = false;
+  private binoEdge = false;
+  private binoBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
   /** true se lo schermo è touch (o forzato con ?touch=1). */
   readonly enabled: boolean;
@@ -134,6 +136,15 @@ export class TouchControls {
       this.mapEdge = true;
     });
     this.root.appendChild(this.mapBtn);
+    this.binoBtn = document.createElement('button');
+    this.binoBtn.className = 'touch-bino';
+    this.binoBtn.setAttribute('aria-label', 'Binocolo');
+    this.binoBtn.textContent = 'Binocolo';
+    this.binoBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.binoEdge = true;
+    });
+    this.root.appendChild(this.binoBtn);
     this.actionBtn = document.createElement('button');
     this.actionBtn.className = 'touch-action hidden';
     this.actionBtn.addEventListener('pointerdown', (e) => {
@@ -188,6 +199,13 @@ export class TouchControls {
   /** Il pulsante della mappa serve solo a terra. */
   setMapButton(v: boolean): void {
     this.mapBtn.classList.toggle('hidden', !v);
+    this.binoBtn.classList.toggle('hidden', !v);
+  }
+
+  takeBino(): boolean {
+    const b = this.binoEdge;
+    this.binoEdge = false;
+    return b;
   }
 
   /** Pulsante contestuale (arrampicati, entra, scendi, esci); null = nascosto. */

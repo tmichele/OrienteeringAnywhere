@@ -77,3 +77,21 @@ describe('alberi scalabili', () => {
     expect(nearestClimbable([t], 8, 5)).toBeNull();
   });
 });
+
+import { bearing, bearingLabel, handShake } from '../src/game/binoculars';
+
+describe('binocolo', () => {
+  it('rilevamento in gradi dalla rotazione della visuale', () => {
+    expect(bearing(0)).toBe(0); // nord
+    expect(bearing(-Math.PI / 2)).toBe(90); // est (yaw negativo = verso destra)
+    expect(bearing(Math.PI)).toBe(180);
+    expect(bearing(Math.PI / 2)).toBe(270); // ovest
+    expect(bearing(-0.0001)).toBe(0);
+    expect(bearingLabel(-Math.PI / 2)).toBe('090° E');
+    expect(bearingLabel((-225 * Math.PI) / 180)).toBe('225° SO');
+  });
+
+  it('il tremolio delle mani resta piccolo', () => {
+    for (let t = 0; t < 20; t += 0.37) for (const v of handShake(t)) expect(Math.abs(v)).toBeLessThan(0.002);
+  });
+});

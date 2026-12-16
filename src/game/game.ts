@@ -6,9 +6,11 @@ import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
 import { OrienteeringMap } from '../world/omap';
 import { makeRoom } from '../world/room';
+import { Weather } from '../world/weather';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
+import { BINO_ZOOM, BinocularsView, handShake } from './binoculars';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
@@ -47,6 +49,8 @@ export interface GameHooks {
 }
 
 const SKY = new THREE.Color(0xb9cfe0);
+const OVERCAST = new THREE.Color(0xc4c9ce);
+const SUN_INTENSITY = 2.2;
 const WIN_DISTANCE = 3.5;
 const VFOV = 60; // campo visivo verticale a terra, simile a quello umano su uno schermo
 /** Foschia atmosferica: lieve da vicino, i rilievi più lontani sfumano nel cielo. */
@@ -94,6 +98,11 @@ export class Game {
   private climbTrees: TreeSpot[] = [];
   private enterable: Enterable[] = [];
   private room = makeRoom();
+  private bino = false;
+  private binoView = new BinocularsView();
+  private sunLight: THREE.DirectionalLight;
+  private weather: Weather;
+  private sky = SKY.clone();
 
   private hud = {
     root: document.getElementById('hud')!,
@@ -115,12 +124,14 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.input = new Input(canvas);
-    this.scene.background = SKY;
-    this.scene.fog = new THREE.Fog(SKY, HAZE_NEAR, HAZE_FAR);
+    this.scene.background = this.sky;
+    this.scene.fog = new THREE.Fog(this.sky, HAZE_NEAR, HAZE_FAR);
     const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x56603e, 1.5);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-0.6, 1, 0.45);
-    this.scene.add(hemi, sun, this.worldRoot, this.room);
+    this.sunLight = sun;
+    this.weather = new Weather(sun.position);
+    this.scene.add(hemi, sun, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun);
     this.camera.rotation.order = 'YXZ';
     canvas.addEventListener('click', () => {
       if (this.phase === 'ground') this.input.requestPointerLock();
@@ -146,6 +157,10 @@ export class Game {
         climbables: () => this.climbTrees.map((t) => [t.x, t.z, stepsSide(t), trunkRadius(t)]),
         enterables: () => this.enterable.map((b) => ({ floors: b.floors, windows: b.windows })),
         mode: () => this.mode.kind,
+        look: (yaw: number, pitch: number) => {
+          if (this.player) Object.assign(this.player, { yaw, pitch });
+        },
+        weather: () => ({ name: this.weather.preset.name, shade: this.weather.shade, wind: this.weather.windName() }),
       };
     }
     this.renderer.setAnimationLoop(() => this.frame());
@@ -156,15 +171,41 @@ export class Game {
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
     this.hud.prompt.classList.toggle('hidden', p !== 'ground');
     if (p !== 'ground') this.input.touch.setAction(null);
-    if (p !== 'ground') this.setMapOpen(false);
+    if (p !== 'ground') {
+      this.setMapOpen(false);
+      this.setBino(false);
+      if (this.camera.fov !== VFOV) {
+        this.camera.fov = VFOV;
+        this.camera.updateProjectionMatrix();
+      }
+    }
     this.input.touch.setMapButton(p === 'ground');
     // joypad virtuali solo durante il gioco attivo
     this.input.touch.setVisible(p === 'fall' || p === 'ground');
   }
 
+  /** Nuvole e vento: luce del sole e colore del cielo seguono la nuvola sopra il giocatore. */
+  private updateWeather(t: number, dt: number): void {
+    const p = this.player;
+    const onGround = this.phase === 'ground' || (this.phase === 'paused' && this.pausedFrom === 'ground');
+    const [x, z] = p && onGround ? [p.x, p.z] : [this.camera.position.x, this.camera.position.z];
+    const shade = this.weather.update(t, dt, x, z, this.camera.position);
+    this.sunLight.intensity = SUN_INTENSITY * (1 - 0.8 * shade);
+    this.sky.copy(SKY).lerp(OVERCAST, Math.min(1, this.weather.preset.coverage * 0.55 + shade * 0.3));
+    (this.scene.fog as THREE.Fog).color.copy(this.sky);
+  }
+
+  /** Alza o abbassa il binocolo (solo a terra, non mentre ci si arrampica). */
+  private setBino(on: boolean): void {
+    this.bino = on && this.phase === 'ground' && this.mode.kind !== 'climb';
+    if (this.bino) this.setMapOpen(false);
+    this.binoView.setVisible(this.bino);
+  }
+
   /** Apre o chiude la mappa da orienteering (solo a terra). */
   private setMapOpen(open: boolean): void {
     this.mapOpen = open && !!this.omap;
+    if (this.mapOpen && this.bino) this.setBino(false);
     this.mapEl.classList.toggle('hidden', !this.mapOpen);
   }
 
@@ -205,6 +246,12 @@ export class Game {
     if (b) this.worldRoot.add(b.group);
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
+    // ombre delle nuvole su terreno, alberi, edifici, erba
+    this.worldRoot.traverse((o) => {
+      const mats = (o as THREE.Mesh).material;
+      if (!mats) return;
+      for (const m of Array.isArray(mats) ? mats : [mats]) if (m instanceof THREE.MeshLambertMaterial) this.weather.shadeMaterial(m);
+    });
     this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius);
     document.getElementById('omap-interval')!.textContent = `${String(this.omap.interval).replace('.', ',')} m`;
   }
@@ -238,6 +285,7 @@ export class Game {
     }
     this.player = new Player(this.ground);
     this.setMode({ kind: 'walk' });
+    this.weather.reset(this.seed * 7 + 3, data.hf.max());
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
     this.flag.position.set(tx, ty, tz);
@@ -332,6 +380,7 @@ export class Game {
     else if ((inp.pause || inp.confirm) && this.phase === 'paused') this.resume();
     else if (inp.confirm && (this.phase === 'idle' || this.phase === 'review')) this.hooks.onConfirm?.(this.phase);
     else if (inp.map && this.phase === 'ground') this.setMapOpen(!this.mapOpen);
+    if (inp.bino && this.phase === 'ground') this.setBino(!this.bino);
 
     if (this.phase === 'fall') this.updateFall(dt, inp);
     else if (this.phase === 'ground') this.updateGround(dt, inp);
@@ -339,8 +388,10 @@ export class Game {
 
     if (this.phase !== 'idle') {
       this.beacon.update(performance.now() / 1000, this.camera.position.y - this.beacon.group.position.y);
-      this.vegetation?.updateLod(this.camera.position);
+      // col binocolo gli alberi dettagliati arrivano più lontano
+      this.vegetation?.updateLod(this.camera.position, Math.min(2.5, VFOV / this.camera.fov));
       waterTime.value = now / 1000;
+      this.updateWeather(now / 1000, dt);
       this.drawCompass();
     }
     this.renderer.render(this.scene, this.camera);
@@ -407,7 +458,7 @@ export class Game {
     this.elapsed = 0;
     this.hud.alt.textContent = '';
     this.hud.msg.classList.remove('top');
-    this.hud.msg.textContent = 'A terra! Trova la lanterna.';
+    this.hud.msg.textContent = `A terra! Trova la lanterna.\nMeteo: ${this.weather.preset.name}, vento da ${this.weather.windName()}.`;
     setTimeout(() => {
       if (this.phase === 'ground' && this.hud.msg.textContent?.startsWith('A terra')) this.hud.msg.textContent = '';
     }, 3500);
@@ -422,9 +473,22 @@ export class Game {
 
   private updateGround(dt: number, inp: InputState): void {
     const p = this.player!;
+    // binocolo: si sta fermi e la visuale gira più lentamente, in proporzione all'ingrandimento
+    const zoom = this.camera.fov / VFOV;
+    if (this.bino)
+      inp = { ...inp, moveX: 0, moveY: 0, run: false, lookYaw: inp.lookYaw * zoom, lookPitch: inp.lookPitch * zoom };
     this.updateMode(dt, inp);
+    if (this.bino && this.mode.kind === 'climb') this.setBino(false);
     this.elapsed += dt;
-    this.camera.rotation.set(p.pitch, p.yaw, 0);
+    const fov = this.bino ? VFOV / BINO_ZOOM : VFOV;
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 10);
+      if (Math.abs(this.camera.fov - fov) < 0.05) this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    const [sx, sy] = this.bino ? handShake(performance.now() / 1000) : [0, 0];
+    this.camera.rotation.set(p.pitch + sy, p.yaw + sx, 0);
+    if (this.bino) this.binoView.setBearing(p.yaw);
     this.clutter?.update(p.x, p.z);
 
     const last = this.trackPts[this.trackPts.length - 1];

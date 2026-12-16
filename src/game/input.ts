@@ -4,8 +4,8 @@ import { TouchControls } from './touch';
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
- * A / grilletto destro = correre, X = arrampicarsi / entrare, Y o Back = mappa, Start = pausa, A = conferma nei menu.
- * Tastiera: WASD o frecce, Shift = correre, E = arrampicarsi / entrare, M o Tab = mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * A / grilletto destro = correre, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, mouse = guardare (clic per catturarlo), Esc/P = pausa.
  * Touch: joypad virtuali sullo schermo (vedi touch.ts).
  */
 export interface InputState {
@@ -20,6 +20,7 @@ export interface InputState {
   pause: boolean; // premuto in questo fotogramma
   map: boolean; // premuto in questo fotogramma: apre/chiude la mappa
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
+  bino: boolean; // in questo fotogramma il binocolo va alzato o abbassato
   gamepadName: string | null;
 }
 
@@ -43,6 +44,7 @@ export class Input {
   private keyConfirmEdge = false;
   private keyMapEdge = false;
   private keyActionEdge = false;
+  private binoEdge = false;
   readonly touch = new TouchControls();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -54,8 +56,17 @@ export class Input {
       if (e.code === 'Enter' || e.code === 'Space') this.keyConfirmEdge = true;
       if (e.code === 'KeyM' || e.code === 'Tab') this.keyMapEdge = true;
       if (e.code === 'KeyE' || e.code === 'KeyF') this.keyActionEdge = true;
+      if (e.code === 'KeyB') this.binoEdge = true;
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    // tasto destro tenuto premuto = binocolo
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2) this.binoEdge = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.binoEdge = true;
+    });
     window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === this.canvas) {
@@ -91,7 +102,8 @@ export class Input {
     let pause = this.keyPauseEdge;
     let map = this.keyMapEdge;
     let action = this.keyActionEdge;
-    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = false;
+    let bino = this.binoEdge;
+    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = false;
 
     const gp = this.gamepad();
     if (gp) {
@@ -110,6 +122,9 @@ export class Input {
       pause ||= edge(9);
       map ||= edge(3) || edge(8);
       action ||= edge(2);
+      // LB tenuto premuto: alza alla pressione, abbassa al rilascio
+      const lb = pressed(4);
+      if (lb !== !!this.prevButtons[4]) bino = !bino;
       this.prevButtons = gp.buttons.map((b) => b.pressed);
     }
 
@@ -124,12 +139,13 @@ export class Input {
     pause ||= t.takePause();
     map ||= t.takeMap();
     action ||= t.takeAction();
+    bino ||= t.takeBino();
 
     const m = Math.hypot(mx, my);
     if (m > 1) {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, action, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, confirm, pause, map, action, bino, gamepadName: gp?.id ?? null };
   }
 }

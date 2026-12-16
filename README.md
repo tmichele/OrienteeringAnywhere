@@ -23,6 +23,15 @@ Con la mappa aperta si cammina soltanto.
 cima per vedere sopra il bosco. Negli edifici di due o più piani si può entrare, salire di piano e
 affacciarsi alle finestre di ogni lato per capire dove ci si trova. Arrampicarsi e fare le scale costa stamina.
 
+**Binocolo:** ingrandisce 8 volte e mostra il rilevamento in gradi della direzione osservata, utile per
+riconoscere da lontano case, radure e colline da confrontare con la mappa. Mentre lo si usa si sta fermi;
+funziona anche dalla cima degli alberi e dalle finestre.
+
+**Meteo:** a ogni partita il tempo cambia (sereno, poco nuvoloso, variabile, nuvoloso) con un vento di
+direzione e forza casuali. Le nuvole attraversano il cielo e le loro ombre scorrono su colline, boschi e
+case; quando una nuvola copre il sole sopra di te la luce cala e il cielo si fa più grigio. Il meteo
+della partita è indicato all'atterraggio.
+
 La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
@@ -35,6 +44,7 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Correre | A o grilletto destro | Shift |
 | Mappa | Y o Back | M o Tab |
 | Arrampicarsi / entrare / uscire | X | E |
+| Binocolo | LB (tenuto) | tasto destro del mouse (tenuto) o B |
 | Dentro un edificio: piano su/giù, finestra | levetta sinistra | frecce / W A S D |
 | Pausa | Start | Esc o P |
 
