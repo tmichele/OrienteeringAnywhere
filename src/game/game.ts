@@ -10,6 +10,7 @@ import { OrienteeringMap } from '../world/omap';
 import { makeRoom } from '../world/room';
 import { makeVehicleModel, vehicleMaterial } from '../world/vehicleModels';
 import { Weather } from '../world/weather';
+import { makeBridges } from '../world/bridges';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
@@ -200,6 +201,8 @@ export class Game {
         },
         vehicles: () => this.vehicles.map((v) => [v.x, v.z, v.yaw, v.kind]),
         pos: () => (this.player ? [this.player.x, this.player.z, this.player.yaw, this.player.y] : null),
+        height: (x: number, z: number) => (this.world ? [this.world.hf.heightAt(x, z), this.world.bridges.deckAt(x, z)] : null),
+        decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
         wpPos: () => this.waypoints.items.map((w) => [w.x, w.y, w.z]),
         weather: () => ({ name: this.weather.preset.name, shade: this.weather.shade, wind: this.weather.windName() }),
       };
@@ -265,8 +268,8 @@ export class Game {
       this.flash(`Segnaposto ${aimed.n} tolto`);
       return;
     }
-    const hf = this.world.hf;
-    const far = rayTerrain((x, z) => hf.heightAt(x, z), [o.x, o.y, o.z], [d.x, d.y, d.z], 3000) ?? 3000;
+    const ground = this.ground!;
+    const far = rayTerrain((x, z) => ground.heightAt(x, z), [o.x, o.y, o.z], [d.x, d.y, d.z], 3000) ?? 3000;
     this.raycaster.set(o, d);
     this.raycaster.near = this.mode.kind === 'indoor' ? 2 : 0.3; // dalla finestra: non la stanza
     this.raycaster.far = far + 0.5;
@@ -338,11 +341,14 @@ export class Game {
     this.clearWorld();
     this.world = data;
     this.ground = {
-      heightAt: (x, z) => data.hf.heightAt(x, z),
+      // sui ponti si cammina sull'impalcato, sopra l'alveo
+      heightAt: (x, z) => data.bridges.surfaceAt(data.hf, x, z),
       coverAt: (x, z) => data.grid.at(x, z),
       radius: data.area.radius,
     };
-    this.worldRoot.add(makeTerrainMesh(data.hf, data.grid));
+    this.worldRoot.add(makeTerrainMesh(data.hf, data.grid, data.water));
+    const bridges = makeBridges(data.bridges.decks, data.hf);
+    if (bridges) this.worldRoot.add(bridges);
     if (data.far) this.worldRoot.add(makeFarTerrain(data.far, data.hf));
     this.reach = new Reachability(data.grid, data.area.radius);
     this.clutter = new Clutter(data.hf, data.grid, LOW_END);
@@ -813,7 +819,7 @@ export class Game {
 
   /** Mezzo parcheggiato: a terra, inclinato sul cavalletto. */
   private parkVehicle(v: Vehicle): void {
-    const hf = this.world!.hf;
+    const hf = this.ground!; // con i ponti
     const h = hf.heightAt(v.x, v.z);
     // segue la pendenza della strada (muso in su in salita)
     const g = (hf.heightAt(v.x - Math.sin(v.yaw) * 0.6, v.z - Math.cos(v.yaw) * 0.6) - hf.heightAt(v.x + Math.sin(v.yaw) * 0.6, v.z + Math.cos(v.yaw) * 0.6)) / 1.2;
@@ -826,7 +832,7 @@ export class Game {
     const p = this.player!;
     const v = m.v;
     const info = VEHICLE_INFO[v.kind];
-    const hf = this.world!.hf;
+    const hf = this.ground!; // con i ponti
     const R = this.world!.area.radius;
     // sterzo: levetta sinistra destra/sinistra, più dolce ad alta velocità
     const steerRate = 1.9 / (1 + Math.abs(m.speed) / 6);

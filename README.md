@@ -11,8 +11,11 @@ Gioco di orienteering nel browser, su mappe reali.
    bianco, prati gialli, boscaglia verde, curve di livello) con la lanterna cerchiata in viola. Sulla mappa
    la tua posizione **non** è segnata: devi capire dove sei da bussola e terreno. Trova la lanterna!
 
-Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi si
-attraversano solo su ponti e guadi; edifici, pareti rocciose e tronchi degli alberi non si attraversano.
+Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi
+scorrono incassati sotto il piano campagna (circa 2,4 m i fiumi e i canali, 1,5 m torrenti e fossi), tra
+sponde in pendio, e si attraversano solo sui ponti, che restano al piano con parapetti in cemento sulle
+strade e ringhiere di legno su carrarecce e sentieri, o nei guadi, scendendo nell'alveo. Edifici, pareti
+rocciose e tronchi degli alberi non si attraversano.
 
 **Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 70 s di corsa
 continua), mentre camminando o stando fermi si recupera. In discesa si cammina più veloci che in salita.

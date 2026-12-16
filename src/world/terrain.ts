@@ -192,7 +192,8 @@ if (wm > 0.02) {
   };
 }
 
-export function makeTerrainMesh(hf: Heightfield, grid: CoverGrid): THREE.Mesh {
+/** water: le sole acque, così sotto i ponti si vede scorrere il fiume. */
+export function makeTerrainMesh(hf: Heightfield, grid: CoverGrid, water: CoverGrid = grid): THREE.Mesh {
   const n = hf.n;
   const geo = new THREE.PlaneGeometry(2 * hf.half, 2 * hf.half, n - 1, n - 1);
   geo.rotateX(-Math.PI / 2);
@@ -204,7 +205,7 @@ export function makeTerrainMesh(hf: Heightfield, grid: CoverGrid): THREE.Mesh {
   geo.computeBoundingSphere();
 
   const mat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(grid) });
-  enhanceTerrainMaterial(mat, makeWaterMask(grid));
+  enhanceTerrainMaterial(mat, makeWaterMask(water));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain';
   // bordo che scende sotto il terreno: copre eventuali fessure col terreno lontano

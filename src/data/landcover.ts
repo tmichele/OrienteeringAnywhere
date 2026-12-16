@@ -123,11 +123,11 @@ export function classifyArea(t: Tags): Cover | null {
 }
 
 /** Classifica una linea (strada, corso d'acqua, parete) e ne stima la larghezza in metri. */
-export function classifyLine(t: Tags): { cover: Cover; width: number; bridge?: boolean } | null {
+export function classifyLine(t: Tags): { cover: Cover; width: number; bridge?: boolean; ford?: boolean } | null {
   if (t.tunnel && t.tunnel !== 'no') return null;
   const r = classifyLineBase(t);
-  if (r && t.highway && ((t.bridge && t.bridge !== 'no') || t.ford === 'yes' || t.ford === 'stepping_stones'))
-    return { ...r, bridge: true };
+  if (r && t.highway && t.bridge && t.bridge !== 'no') return { ...r, bridge: true };
+  if (r && t.highway && (t.ford === 'yes' || t.ford === 'stepping_stones')) return { ...r, bridge: true, ford: true };
   return r;
 }
 
@@ -211,6 +211,8 @@ export interface LineFeature {
   pts: Pt[];
   /** Ponte o guado: si attraversa anche sopra l'acqua. */
   bridge?: boolean;
+  /** Guado: si passa nell'alveo, a livello dell'acqua (niente impalcato). */
+  ford?: boolean;
 }
 
 export type Feature = AreaFeature | LineFeature;
