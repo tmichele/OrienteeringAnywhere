@@ -1,3 +1,4 @@
+import { POI_INFO, type Poi } from '../data/landmarks';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
 
@@ -222,7 +223,14 @@ export class OrienteeringMap {
   readonly half: number;
 
   /** trees: alberi scalabili, segnati come "albero isolato importante" (cerchio verde). */
-  constructor(grid: CoverGrid, hf: Heightfield, half: number, radius: number, trees: { x: number; z: number }[] = []) {
+  constructor(
+    grid: CoverGrid,
+    hf: Heightfield,
+    half: number,
+    radius: number,
+    trees: { x: number; z: number }[] = [],
+    pois: Poi[] = [],
+  ) {
     const size = Math.min(1600, grid.size);
     const r = renderMapRaster(grid, hf, half, size);
     this.interval = r.interval;
@@ -247,6 +255,51 @@ export class OrienteeringMap {
       g.lineWidth = Math.max(1, tr * 0.35);
       g.strokeStyle = '#145214';
       g.stroke();
+    }
+
+    // punti di riferimento: croce bianca sulle chiese, torri (cerchio con punto), elementi artificiali (×), cime (o)
+    const sym = Math.max(size / 140, 6 / r.mpp);
+    g.lineCap = 'round';
+    for (const p of pois) {
+      const x = (p.x + half) / r.mpp;
+      const y = (p.z + half) / r.mpp;
+      const kind = POI_INFO[p.kind].symbol;
+      g.strokeStyle = '#111';
+      g.fillStyle = '#111';
+      g.lineWidth = Math.max(1.2, sym * 0.34);
+      if (kind === 'chiesa') {
+        const a = sym * 1.05;
+        g.strokeStyle = '#fff';
+        g.lineWidth = Math.max(1.2, sym * 0.32);
+        g.beginPath();
+        g.moveTo(x, y - a);
+        g.lineTo(x, y + a);
+        g.moveTo(x - a * 0.62, y - a * 0.3);
+        g.lineTo(x + a * 0.62, y - a * 0.3);
+        g.stroke();
+      } else if (kind === 'torre') {
+        g.beginPath();
+        g.arc(x, y, sym, 0, Math.PI * 2);
+        g.fillStyle = '#fff';
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        g.arc(x, y, sym * 0.38, 0, Math.PI * 2);
+        g.fillStyle = '#111';
+        g.fill();
+      } else if (kind === 'x') {
+        const a = sym * 0.8;
+        g.beginPath();
+        g.moveTo(x - a, y - a);
+        g.lineTo(x + a, y + a);
+        g.moveTo(x + a, y - a);
+        g.lineTo(x - a, y + a);
+        g.stroke();
+      } else {
+        g.beginPath();
+        g.arc(x, y, sym * 0.7, 0, Math.PI * 2);
+        g.stroke();
+      }
     }
 
     // linee del nord ogni 250 m

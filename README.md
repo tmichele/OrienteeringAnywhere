@@ -39,6 +39,14 @@ albero scalabile (i cerchi verdi) metti un segnaposto con una lettera, e cliccan
 segnaposto stesso lo togli. I segnaposto della mappa e quelli del mondo sono indipendenti: la
 mappa continua a non mostrare dove sei.
 
+**Punti di riferimento:** da OpenStreetMap il gioco riconosce chiese (con croce e rosone in facciata),
+campanili, capitelli, croci, cime con la croce di vetta, torri dell'acqua, antenne, torri, ciminiere e
+monumenti, e dà a ognuno una forma ben riconoscibile. Le chiese abbastanza grandi senza un campanile in OSM
+ne ricevono uno accanto, come d'uso in Veneto. Puntandoli col mirino o col binocolo (se non sono nascosti da
+colline o alberi) compare il loro nome, es. «Campanile di San Martino»; sulla mappa sono segnati con un
+simbolo (croce bianca sulle chiese, cerchio con punto per campanili e torri, × per capitelli, croci e
+monumenti, cerchietto per le cime). Ci si può mettere sopra un segnaposto con Q / RB.
+
 **Bici e monopattini:** sulle strade si trovano bici e monopattini parcheggiati, liberi da usare: avvicinati
 e premi E / X / «Sali». Si va solo sulle strade asfaltate (non su sentieri, carrarecce o prati): al bordo il
 mezzo si ferma. In bici si va a ~23 km/h (più sprintando), si scende veloci ma in salita si fatica e si

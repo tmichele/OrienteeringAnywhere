@@ -11,10 +11,12 @@ import { makeRoom } from '../world/room';
 import { makeVehicleModel, vehicleMaterial } from '../world/vehicleModels';
 import { Weather } from '../world/weather';
 import { makeBridges } from '../world/bridges';
+import { makePoiModels, poiGround } from '../world/landmarkModels';
+import type { Poi } from '../data/landmarks';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
-import { rayTerrain } from './aim';
+import { rayTerrain, axisAim } from './aim';
 import { BINO_ZOOM, BinocularsView, handShake } from './binoculars';
 import { MapView } from './mapview';
 import { canRide, placeVehicles, rideStamina, rideTarget, VEHICLE_INFO, type VehicleSpot } from './vehicles';
@@ -120,6 +122,9 @@ export class Game {
   private flashTimer = 0;
   private raycaster = new THREE.Raycaster();
   private vehicles: Vehicle[] = [];
+  /** Punti di riferimento con base e cima, per riconoscerli col mirino. */
+  private pois: { p: Poi; base: number; top: number; r: number }[] = [];
+  private poiCheck = 0;
   private offRoadNote = 0;
   private mode: Mode = { kind: 'walk' };
   private climbTrees: TreeSpot[] = [];
@@ -141,6 +146,7 @@ export class Game {
     staminaFill: document.getElementById('stamina-fill')!,
     prompt: document.getElementById('prompt')!,
     reticle: document.getElementById('reticle')!,
+    poiLabel: document.getElementById('poi-label')!,
   };
 
   constructor(
@@ -203,6 +209,7 @@ export class Game {
         pos: () => (this.player ? [this.player.x, this.player.z, this.player.yaw, this.player.y] : null),
         height: (x: number, z: number) => (this.world ? [this.world.hf.heightAt(x, z), this.world.bridges.deckAt(x, z)] : null),
         decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
+        pois: () => this.pois.map((q) => ({ kind: q.p.kind, x: q.p.x, z: q.p.z, height: q.top - q.base, label: q.p.label })),
         wpPos: () => this.waypoints.items.map((w) => [w.x, w.y, w.z]),
         weather: () => ({ name: this.weather.preset.name, shade: this.weather.shade, wind: this.weather.windName() }),
       };
@@ -215,6 +222,7 @@ export class Game {
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
     this.hud.prompt.classList.toggle('hidden', p !== 'ground');
     this.hud.reticle.classList.toggle('hidden', p !== 'ground' || this.mapOpen);
+    if (p !== 'ground') this.showPoi(null);
     if (p !== 'ground') this.input.touch.setAction(null);
     if (p !== 'ground') {
       this.setMapOpen(false);
@@ -255,6 +263,58 @@ export class Game {
    * Segnaposto nel mondo: sulla casa o sull'albero al centro dello schermo (anche col binocolo).
    * Se quell'oggetto ha già un segnaposto, lo toglie.
    */
+  /**
+   * Il punto di riferimento sotto il mirino, se si vede: non coperto da colline né, da vicino, dagli alberi.
+   * Col binocolo la tolleranza si stringe e si riconoscono anche quelli lontani.
+   */
+  private findAimedPoi(): { p: Poi; base: number; top: number; r: number } | null {
+    if (!this.pois.length || !this.ground) return null;
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const o = cam.position;
+    const d = cam.getWorldDirection(new THREE.Vector3());
+    const zoom = cam.fov / VFOV;
+    let best: { p: Poi; base: number; top: number; r: number } | null = null;
+    let bestScore = Infinity;
+    let bestDist = 0;
+    for (const q of this.pois) {
+      const dist = Math.hypot(q.p.x - o.x, q.p.z - o.z);
+      // da troppo lontano non si distingue (col binocolo sì, fino a 3 km)
+      if (dist > (this.bino ? 3000 : 1200) || dist < 0.8) continue;
+      const hit = axisAim([o.x, o.y, o.z], [d.x, d.y, d.z], q.p.x, q.p.z, q.base, q.top, q.r, zoom);
+      if (!hit) continue;
+      const score = hit[0] + dist / 5000; // a parità di mira, il più vicino
+      if (score < bestScore) {
+        bestScore = score;
+        best = q;
+        bestDist = hit[1];
+      }
+    }
+    if (!best) return null;
+    const ground = this.ground;
+    const k = Math.hypot(d.x, d.z) || 1;
+    const along = bestDist / k - best.r - 1;
+    if (along > 2) {
+      const hitT = rayTerrain((x, z) => ground.heightAt(x, z), [o.x, o.y, o.z], [d.x, d.y, d.z], along);
+      if (hitT !== null) return null;
+      this.raycaster.set(o, d);
+      this.raycaster.near = this.mode.kind === 'indoor' ? 2 : 0.3;
+      this.raycaster.far = along;
+      if (this.vegetation && this.raycaster.intersectObjects(this.vegetation.pickables, false).length) return null;
+    }
+    return best;
+  }
+
+  private showPoi(q: { p: Poi } | null): void {
+    const el = this.hud.poiLabel;
+    if (!q) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = q.p.label;
+    el.classList.remove('hidden');
+  }
+
   private markAim(): void {
     if (!this.world || this.mode.kind === 'climb') return;
     const cam = this.camera;
@@ -266,6 +326,20 @@ export class Game {
     if (aimed) {
       this.waypoints.remove(aimed);
       this.flash(`Segnaposto ${aimed.n} tolto`);
+      return;
+    }
+    // un punto di riferimento sotto il mirino (campanile, capitello, torre…): segnaposto sulla cima
+    const poi = this.findAimedPoi();
+    if (poi && poi.p.kind !== 'chiesa') {
+      const existing = this.waypoints.find(poi.p.x, poi.p.z);
+      if (existing) {
+        this.waypoints.remove(existing);
+        this.flash(`Segnaposto ${existing.n} tolto`);
+        return;
+      }
+      const w = this.waypoints.add(poi.p.x, poi.top, poi.p.z, 'riferimento');
+      this.weather.shadeMaterial((w.obj.children[0] as THREE.Mesh).material as THREE.Material);
+      this.flash(`Segnaposto ${w.n}: ${poi.p.label}`);
       return;
     }
     const ground = this.ground!;
@@ -355,9 +429,12 @@ export class Game {
     this.clutter.group.visible = false;
     this.worldRoot.add(this.clutter.group);
     const trees = placeTrees(data.hf, data.grid);
-    this.ground.obstacles = new CircleObstacles(
-      trees.filter((t) => trunkRadius(t) > 0).map((t) => ({ x: t.x, z: t.z, r: trunkRadius(t) })),
-    );
+    // capitelli, croci, cippi: piccoli ostacoli rotondi (torri e campanili sono già edifici sul suolo)
+    const smallPois = data.pois.filter((q) => q.kind !== 'chiesa' && q.size < 2.5);
+    this.ground.obstacles = new CircleObstacles([
+      ...trees.filter((t) => trunkRadius(t) > 0).map((t) => ({ x: t.x, z: t.z, r: trunkRadius(t) })),
+      ...smallPois.map((q) => ({ x: q.x, z: q.z, r: q.kind === 'monumento' ? 1.4 : q.kind === 'vetta' ? 0.9 : 0.6 })),
+    ]);
     this.vegetation = new Vegetation(trees, data.half);
     this.worldRoot.add(this.vegetation.group);
     // gli alberi scalabili fuori dall'area di gioco non si possono raggiungere: niente simboli né prompt
@@ -365,6 +442,14 @@ export class Game {
     const steps = makeClimbSteps(this.climbTrees);
     if (steps) this.worldRoot.add(steps);
     const b = makeBuildings(data.features, data.hf);
+    // chiese, campanili, capitelli, torri: riconoscibili da lontano e col binocolo
+    const poiMesh = makePoiModels(data.pois, (x, z) => data.hf.heightAt(x, z));
+    if (poiMesh) this.worldRoot.add(poiMesh);
+    this.pois = data.pois.map((q) => {
+      const base = poiGround(q, (x, z) => data.hf.heightAt(x, z));
+      const top = q.kind === 'chiesa' ? base + q.height + 4 : base + q.height + (q.kind === 'vetta' && q.cross ? 5 : 0);
+      return { p: q, base, top, r: q.kind === 'chiesa' ? q.size / 2 : Math.max(0.5, q.size / 2) };
+    });
     this.enterable = b?.enterable ?? [];
     this.buildingRefs = b?.all ?? [];
     this.buildingGroup = b?.group ?? null;
@@ -386,10 +471,11 @@ export class Game {
       if (!mats) return;
       for (const m of Array.isArray(mats) ? mats : [mats]) if (m instanceof THREE.MeshLambertMaterial) this.weather.shadeMaterial(m);
     });
-    this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius, this.climbTrees);
+    this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius, this.climbTrees, data.pois);
     const landmarks: Landmark[] = [
       ...this.buildingRefs.map((r) => ({ x: r.cx, z: r.cz, kind: 'casa' as const, ring: r.outer })),
       ...this.climbTrees.map((t) => ({ x: t.x, z: t.z, kind: 'albero' as const })),
+      ...data.pois.filter((q) => q.kind !== 'chiesa').map((q) => ({ x: q.x, z: q.z, kind: 'punto' as const })),
     ];
     this.mapView.setMap(this.omap, landmarks);
     document.getElementById('omap-interval')!.textContent = `${String(this.omap.interval).replace('.', ',')} m`;
@@ -414,6 +500,7 @@ export class Game {
     this.buildingRefs = [];
     this.buildingGroup = null;
     this.vehicles = [];
+    this.pois = [];
     this.climbTrees = [];
     this.enterable = [];
   }
@@ -652,6 +739,12 @@ export class Game {
     this.camera.rotation.set(p.pitch + sy, p.yaw + sx, 0);
     if (this.bino) this.binoView.setBearing(p.yaw);
     this.clutter?.update(p.x, p.z);
+    // il nome del punto di riferimento sotto il mirino (qualche volta al secondo)
+    this.poiCheck -= dt;
+    if (this.poiCheck <= 0) {
+      this.poiCheck = 0.2;
+      this.showPoi(this.mapOpen ? null : this.findAimedPoi());
+    }
 
     const last = this.trackPts[this.trackPts.length - 1];
     if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 3) this.trackPts.push(new THREE.Vector3(p.x, p.y - EYE_HEIGHT + 2, p.z));

@@ -265,6 +265,7 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
   for (const f of features) {
     if (f.kind !== 'area' || f.cover !== Cover.BUILDING || !f.building) continue;
     const info = (f as AreaFeature).building!;
+    if (info.landmark) continue; // campanili e torri: modello a parte
     let outer = cleanRing(f.rings[0] ?? []);
     if (outer.length < 3) continue;
     const area = signedArea(outer);

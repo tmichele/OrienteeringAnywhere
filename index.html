@@ -41,6 +41,7 @@
           <p class="muted">Alcuni alberi grandi, riconoscibili dai grossi rami aperti (o, se conifere, dal tronco nudo con rami secchi), hanno dei pioli sul tronco: ci si può arrampicare per guardare sopra il bosco. Negli edifici di due o più piani si può entrare, salire ai piani alti e affacciarsi alle finestre sui vari lati (levetta o frecce: su/giù cambiano piano, destra/sinistra cambiano finestra). Salire costa fiato.</p>
           <p class="muted">Il binocolo ingrandisce 8 volte e indica il rilevamento in gradi di ciò che stai guardando; mentre lo usi stai fermo.</p>
           <p class="muted">Segnaposto: punta col mirino una casa o un albero (anche col binocolo) e premi Q / RB / «Segna»: ci compare sopra una bandierina numerata visibile da lontano. Per toglierla ripeti sullo stesso oggetto o punta il palo. Sulla mappa, con la lente, puoi mettere segnaposto con le lettere sulle case e sugli alberi scalabili (cerchi verdi); per toglierli clicca di nuovo la casa o il segnaposto.</p>
+          <p class="muted">Chiese, campanili, capitelli, torri e antenne sono riconoscibili da lontano: puntandoli col mirino (o col binocolo) ne compare il nome, e sulla mappa hanno il loro simbolo.</p>
           <p class="muted">Sulle strade trovi bici e monopattini liberi (E / X / «Sali»): si va solo su strada, non su sentieri o prati. La bici in salita stanca, il monopattino è elettrico.</p>
           <p class="muted">Il meteo cambia a ogni partita: le nuvole passano col vento, il sole va e viene e le loro ombre scorrono sul paesaggio.</p>
           <p class="muted">Bosco, boscaglia, paludi e salite rallentano; in discesa si va più veloci. Fiumi e torrenti scorrono più in basso del piano campagna e si attraversano solo sui ponti (o nei guadi).</p>
@@ -70,6 +71,7 @@
       <div id="alt"></div>
       <div id="msg"></div>
       <div id="reticle" class="hidden"></div>
+      <div id="poi-label" class="hidden"></div>
       <div id="prompt" class="hidden"></div>
       <div id="stamina" class="hidden" title="Stamina"><div id="stamina-fill"></div></div>
       <div id="credits">© OpenStreetMap contributors · Terrain Tiles: Mapzen / AWS Open Data</div>
@@ -102,6 +104,10 @@
           <li><i class="line" style="background:repeating-linear-gradient(90deg,#222 0 6px,transparent 6px 9px)"></i>sentiero</li>
           <li><i style="background:#3c3c3c"></i>edificio</li>
           <li><i class="line" style="background:#c46414"></i>curve ogni <span id="omap-interval"></span></li>
+          <li><i class="sym-church"></i>chiesa</li>
+          <li><i class="sym-tower"></i>campanile, torre</li>
+          <li><i class="sym-x"></i>capitello, croce</li>
+          <li><i class="sym-o"></i>cima</li>
           <li><i class="ring"></i>lanterna</li>
           <li><i class="tree"></i>albero scalabile</li>
           <li><i class="pin"></i>tuo segnaposto</li>

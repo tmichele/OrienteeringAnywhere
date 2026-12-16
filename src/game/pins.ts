@@ -2,11 +2,11 @@ import type { Pt } from '../data/landcover';
 import type { MapPin } from '../world/omap';
 import { distToRing } from './interact';
 
-/** Punto di riferimento a cui agganciare un segnaposto: una casa (con il contorno) o un albero. */
+/** Punto a cui agganciare un segnaposto: una casa (con il contorno), un albero o un punto di riferimento (campanile, capitello…). */
 export interface Landmark {
   x: number;
   z: number;
-  kind: 'casa' | 'albero';
+  kind: 'casa' | 'albero' | 'punto';
   ring?: Pt[];
 }
 

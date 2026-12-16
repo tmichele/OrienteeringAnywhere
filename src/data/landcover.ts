@@ -193,6 +193,10 @@ export interface BuildingInfo {
   roofColor?: string;
   /** Forma del tetto da OSM (roof:shape), se indicata. */
   roofShape?: string;
+  /** Nome (chiese). */
+  name?: string;
+  /** Torre o campanile con un modello proprio (vedi landmarks): niente edificio generico. */
+  landmark?: boolean;
 }
 
 export interface AreaFeature {

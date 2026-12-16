@@ -9,6 +9,7 @@ import {
   type Pt,
   type Tags,
 } from './landcover';
+import { isTowerBuilding } from './landmarks';
 
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -32,6 +33,11 @@ export function buildQuery(b: BBox): string {
   relation["type"="multipolygon"]["water"]${bb};
   relation["type"="multipolygon"]["waterway"]${bb};
   relation["type"="multipolygon"]["building"]${bb};
+  way["man_made"~"^(tower|water_tower|bell_tower|campanile|chimney)$"]${bb};
+  node["man_made"~"^(tower|water_tower|bell_tower|campanile|mast|communications_tower|chimney|cross|obelisk)$"]${bb};
+  node["historic"~"^(wayside_shrine|wayside_cross|memorial|monument|tower)$"]${bb};
+  node["amenity"="place_of_worship"]${bb};
+  node["natural"="peak"]${bb};
 );
 out geom;`;
 }
@@ -55,8 +61,16 @@ interface OsmRelation {
   members?: { type: string; role: string; geometry?: (OsmGeomPoint | null)[] }[];
 }
 
+export interface OsmNode {
+  type: 'node';
+  id?: number;
+  lat?: number;
+  lon?: number;
+  tags?: Tags;
+}
+
 export interface OsmResponse {
-  elements: (OsmWay | OsmRelation | { type: 'node' })[];
+  elements: (OsmWay | OsmRelation | OsmNode)[];
 }
 
 /** Scarica i dati da Overpass, provando più server in caso di errore. */
@@ -144,6 +158,8 @@ export function buildingInfo(t: Tags): BuildingInfo {
     wallColor: t['building:colour'],
     roofColor: t['roof:colour'],
     roofShape: t['roof:shape'],
+    name: t.name,
+    landmark: isTowerBuilding(t) || undefined,
   };
 }
 

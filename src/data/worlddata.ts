@@ -2,6 +2,7 @@ import { LocalProjection, worldHalfSize, type Area } from '../geo';
 import { loadHeightfield, type Heightfield } from './elevation';
 import { CoverGrid, type Feature } from './landcover';
 import { fetchOsm, parseOsm } from './osm';
+import { extractPois, paintPois, type Poi } from './landmarks';
 import { Bridges, carveChannels, makeDecks, paintWater } from './rivers';
 
 export interface WorldData {
@@ -16,6 +17,8 @@ export interface WorldData {
   water: CoverGrid;
   /** Ponti sopra fiumi e torrenti. */
   bridges: Bridges;
+  /** Punti di riferimento: chiese, campanili, capitelli, torri… */
+  pois: Poi[];
   features: Feature[];
   /** false se OpenStreetMap non era raggiungibile e il suolo è generico. */
   osmOk: boolean;
@@ -87,9 +90,11 @@ export async function loadWorldData(area: Area, cb: LoadCallbacks, signal?: Abor
   const features = osm ? parseOsm(osm, proj) : [];
   const grid = new CoverGrid(coverGridSize(half), half);
   grid.paint(features);
+  const pois = extractPois(osm, proj, features, half, grid);
+  paintPois(grid, pois);
   // i corsi d'acqua scorrono sotto il piano campagna; i ponti restano al piano
   const water = paintWater(features, grid.size, half);
   const orig = carveChannels(hf, water);
   const bridges = new Bridges(makeDecks(features, water, hf, orig));
-  return { area, proj, half, hf, far, grid, water, bridges, features, osmOk: osm !== null };
+  return { area, proj, half, hf, far, grid, water, bridges, pois, features, osmOk: osm !== null };
 }

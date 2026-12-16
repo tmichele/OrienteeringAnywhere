@@ -287,6 +287,21 @@ details summary {
   background: #fff;
 }
 
+#poi-label {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 16px);
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
 #prompt {
   position: absolute;
   bottom: 46px;
@@ -426,7 +441,7 @@ details summary {
   margin: 0;
   padding: 0;
   font-size: 13px;
-  line-height: 1.9;
+  line-height: 1.75;
 }
 
 .omap-legend i {
@@ -453,6 +468,76 @@ details summary {
   border: 2px solid #145214;
   margin-left: 5px;
   margin-right: 12px;
+}
+
+.omap-legend i.sym-church {
+  background: #3c3c3c;
+  border: none;
+  position: relative;
+}
+
+.omap-legend i.sym-church::before,
+.omap-legend i.sym-church::after {
+  content: '';
+  position: absolute;
+  background: #fff;
+}
+
+.omap-legend i.sym-church::before {
+  left: 10px;
+  top: 1px;
+  width: 2px;
+  height: 11px;
+}
+
+.omap-legend i.sym-church::after {
+  left: 7px;
+  top: 4px;
+  width: 8px;
+  height: 2px;
+}
+
+.omap-legend i.sym-tower {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #111;
+  background: radial-gradient(circle, #111 0 2.5px, #fff 3px);
+  margin-left: 5px;
+  margin-right: 12px;
+}
+
+.omap-legend i.sym-x,
+.omap-legend i.sym-o {
+  border: none;
+  position: relative;
+}
+
+.omap-legend i.sym-x::before,
+.omap-legend i.sym-x::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 0;
+  width: 2px;
+  height: 13px;
+  background: #111;
+  transform: rotate(45deg);
+}
+
+.omap-legend i.sym-x::after {
+  transform: rotate(-45deg);
+}
+
+.omap-legend i.sym-o::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 1px;
+  width: 7px;
+  height: 7px;
+  border: 2px solid #111;
+  border-radius: 50%;
 }
 
 .omap-legend i.pin {

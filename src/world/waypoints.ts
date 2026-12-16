@@ -7,7 +7,7 @@ export interface Waypoint {
   z: number;
   /** Quota della base del palo (tetto o cima dell'albero). */
   y: number;
-  kind: 'casa' | 'albero';
+  kind: 'casa' | 'albero' | 'riferimento';
   obj: THREE.Group;
 }
 
