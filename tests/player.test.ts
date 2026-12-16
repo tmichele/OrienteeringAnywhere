@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { Cover } from '../src/data/landcover';
 import type { InputState } from '../src/game/input';
 import { choosePlacement } from '../src/game/placement';
-import { EYE_HEIGHT, Player, RUN_SPEED, slopeFactor, WALK_SPEED, type Ground } from '../src/game/player';
+import {
+  EYE_HEIGHT,
+  Player,
+  RUN_SPEED,
+  slopeFactor,
+  STAMINA_MAX,
+  STAMINA_RESUME,
+  staminaRate,
+  WALK_SPEED,
+  type Ground,
+} from '../src/game/player';
 import { rng } from '../src/world/noise';
 
 const flat = (cover: (x: number, z: number) => Cover, radius = 500): Ground => ({
@@ -68,7 +78,10 @@ describe('Player', () => {
     expect(slopeFactor(0)).toBe(1);
     expect(slopeFactor(0.3)).toBeLessThan(0.6);
     expect(slopeFactor(1.5)).toBe(0);
-    expect(slopeFactor(-0.1)).toBe(1);
+    expect(slopeFactor(-0.1)).toBeCloseTo(1.08); // in discesa più veloci
+    expect(slopeFactor(-0.3)).toBeCloseTo(1.24);
+    expect(slopeFactor(-0.8)).toBeLessThan(1); // discesa ripidissima: di nuovo più lenti
+    expect(slopeFactor(-0.2)).toBeGreaterThan(slopeFactor(0.2));
   });
 });
 
@@ -84,5 +97,69 @@ describe('choosePlacement', () => {
       expect(Math.hypot(tx - lx, tz - lz)).toBeGreaterThanOrEqual(800 * 0.35);
       expect(Math.hypot(tx, tz)).toBeLessThanOrEqual(800 * 0.95);
     }
+  });
+});
+
+describe('stamina', () => {
+  it('correndo si consuma di più in salita, meno in discesa; camminando e da fermi si recupera', () => {
+    expect(staminaRate('run', 0.2)).toBeGreaterThan(staminaRate('run', 0) * 2);
+    expect(staminaRate('run', -0.2)).toBeLessThan(staminaRate('run', 0));
+    expect(staminaRate('walk', 0.3)).toBeLessThan(0);
+    expect(staminaRate('still', 0)).toBeLessThan(staminaRate('walk', 0));
+  });
+
+  // terreno inclinato: sale verso nord (z negativa) con pendenza p
+  const slope = (p: number): Ground => ({ heightAt: (_x, z) => -z * p, coverAt: () => Cover.GRASS, radius: 5000 });
+
+  it('correndo in salita si resta senza fiato prima che in piano', () => {
+    const timeToExhaust = (g: Ground) => {
+      const pl = new Player(g);
+      pl.placeAt(0, 0);
+      let t = 0;
+      while (!pl.exhausted && t < 300) {
+        pl.update(0.05, input({ moveY: 1, run: true }));
+        t += 0.05;
+      }
+      return t;
+    };
+    const flat = timeToExhaust(slope(0));
+    const up = timeToExhaust(slope(0.2));
+    const down = timeToExhaust(slope(-0.2));
+    expect(flat).toBeGreaterThan(60);
+    expect(flat).toBeLessThan(80);
+    expect(up).toBeLessThan(flat / 2);
+    expect(down).toBeGreaterThan(flat * 1.5);
+  });
+
+  it('senza fiato ci si ferma finché non si recupera, poi si riparte', () => {
+    const pl = new Player(slope(0));
+    pl.placeAt(0, 0);
+    pl.stamina = 0.01;
+    pl.update(0.05, input({ moveY: 1, run: true }));
+    expect(pl.exhausted).toBe(true);
+    const z0 = pl.z;
+    let t = 0;
+    while (pl.exhausted && t < 60) {
+      pl.update(0.05, input({ moveY: 1, run: true })); // spinge, ma resta fermo
+      t += 0.05;
+    }
+    expect(pl.z).toBe(z0);
+    expect(t).toBeGreaterThan(4);
+    expect(t).toBeLessThan(6);
+    expect(pl.stamina).toBeGreaterThanOrEqual(STAMINA_RESUME);
+    pl.update(0.05, input({ moveY: 1 }));
+    expect(pl.z).toBeLessThan(z0);
+  });
+
+  it('in discesa si cammina più veloci che in salita', () => {
+    const dist = (p: number) => {
+      const pl = new Player(slope(p));
+      pl.placeAt(0, 0);
+      for (let i = 0; i < 100; i++) pl.update(0.05, input({ moveY: 1 }));
+      return pl.distance;
+    };
+    expect(dist(-0.2)).toBeGreaterThan(dist(0) * 1.1);
+    expect(dist(0.2)).toBeLessThan(dist(0) * 0.7);
+    expect(STAMINA_MAX).toBe(100);
   });
 });

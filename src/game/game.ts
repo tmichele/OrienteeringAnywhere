@@ -9,7 +9,7 @@ import { placeTrees, trunkRadius, Vegetation } from '../world/vegetation';
 import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
-import { EYE_HEIGHT, Player, type Ground } from './player';
+import { EYE_HEIGHT, Player, STAMINA_MAX, type Ground } from './player';
 import { Reachability } from './reachability';
 
 type Phase = 'idle' | 'fall' | 'ground' | 'paused' | 'review';
@@ -76,6 +76,8 @@ export class Game {
     timer: document.getElementById('timer')!,
     alt: document.getElementById('alt')!,
     msg: document.getElementById('msg')!,
+    stamina: document.getElementById('stamina')!,
+    staminaFill: document.getElementById('stamina-fill')!,
   };
 
   constructor(
@@ -112,6 +114,9 @@ export class Game {
           this.player.yaw = yaw;
           this.player.pitch = pitch;
         },
+        stamina: (v: number) => {
+          if (this.player) this.player.stamina = v;
+        },
       };
     }
     this.renderer.setAnimationLoop(() => this.frame());
@@ -119,6 +124,7 @@ export class Game {
 
   private setPhase(p: Phase): void {
     this.phase = p;
+    this.hud.stamina.classList.toggle('hidden', p !== 'ground');
     // joypad virtuali solo durante il gioco attivo
     this.input.touch.setVisible(p === 'fall' || p === 'ground');
   }
@@ -376,9 +382,19 @@ export class Game {
 
     const t = Math.floor(this.elapsed);
     this.hud.timer.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    // stamina
+    const st = p.stamina / STAMINA_MAX;
+    this.hud.staminaFill.style.width = `${(st * 100).toFixed(1)}%`;
+    this.hud.stamina.classList.toggle('low', !p.exhausted && st < 0.3);
+    this.hud.stamina.classList.toggle('out', p.exhausted);
+
     const R = this.world!.area.radius;
-    if (Math.hypot(p.x, p.z) > R - 15) this.hud.msg.textContent = 'Confine dell’area di gioco';
-    else if (this.hud.msg.textContent === 'Confine dell’area di gioco') this.hud.msg.textContent = '';
+    const msg = this.hud.msg;
+    const BOUNDARY = 'Confine dell’area di gioco';
+    const BREATH = 'Senza fiato! Fermati a riprendere fiato…';
+    if (p.exhausted) msg.textContent = BREATH;
+    else if (Math.hypot(p.x, p.z) > R - 15) msg.textContent = BOUNDARY;
+    else if (msg.textContent === BOUNDARY || msg.textContent === BREATH) msg.textContent = '';
 
     const [tx, tz] = this.placement!.target;
     if (Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);

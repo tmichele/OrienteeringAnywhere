@@ -11,6 +11,10 @@ Gioco di orienteering nel browser, su mappe reali.
 
 Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi si
 attraversano solo su ponti e guadi; edifici, pareti rocciose e tronchi degli alberi non si attraversano.
+
+**Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 70 s di corsa
+continua), mentre camminando o stando fermi si recupera. In discesa si cammina più veloci che in salita.
+Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha recuperato il 30%.
 La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
