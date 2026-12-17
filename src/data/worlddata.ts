@@ -4,6 +4,7 @@ import { CoverGrid, type Feature } from './landcover';
 import { fetchOsm, parseOsm } from './osm';
 import { extractPois, paintPois, type Poi } from './landmarks';
 import { Bridges, carveChannels, makeDecks, paintWater } from './rivers';
+import { gradeRoads } from './roads';
 
 export interface WorldData {
   area: Area;
@@ -92,6 +93,8 @@ export async function loadWorldData(area: Area, cb: LoadCallbacks, signal?: Abor
   grid.paint(features);
   const pois = extractPois(osm, proj, features, half, grid);
   paintPois(grid, pois);
+  // strade e sentieri in piano di traverso, poi gli alvei sotto il piano campagna (i ponti restano al piano)
+  gradeRoads(hf, features);
   // i corsi d'acqua scorrono sotto il piano campagna; i ponti restano al piano
   const water = paintWater(features, grid.size, half);
   const orig = carveChannels(hf, water);

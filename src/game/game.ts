@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { FAR_HALF, type WorldData } from '../data/worlddata';
-import { COVER_INFO } from '../data/landcover';
+import { COVER_INFO, Cover } from '../data/landcover';
 import { makeBuildings, type BuildingRef, type Enterable } from '../world/buildings';
 import { Waypoints } from '../world/waypoints';
 import { Clutter } from '../world/clutter';
+import { Crops, cropAt, lotAt } from '../world/crops';
+import { CROPS } from '../data/crops';
 import { makeBoundary, makeControlFlag, TargetBeacon } from '../world/markers';
 import { rng } from '../world/noise';
 import { OrienteeringMap } from '../world/omap';
@@ -96,6 +98,7 @@ export class Game {
   private player: Player | null = null;
   private vegetation: Vegetation | null = null;
   private clutter: Clutter | null = null;
+  private crops: Crops | null = null;
   private reach: Reachability | null = null;
   private beacon = new TargetBeacon();
   private boundary: THREE.Object3D | null = null;
@@ -211,6 +214,12 @@ export class Game {
         decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
         pois: () => this.pois.map((q) => ({ kind: q.p.kind, x: q.p.x, z: q.p.z, height: q.top - q.base, label: q.p.label })),
         wpPos: () => this.waypoints.items.map((w) => [w.x, w.y, w.z]),
+        cropsShow: (on: boolean) => {
+          if (this.crops) this.crops.group.visible = on;
+          return this.crops?.group.children.map((c) => `${c.name}:${(c as THREE.InstancedMesh).count ?? ''}`);
+        },
+        crop: (x: number, z: number) => (this.world ? cropAt(this.world.grid, x, z) : null),
+        speed: (x: number, z: number) => this.ground?.speedFactor?.(x, z) ?? 1,
         weather: () => ({ name: this.weather.preset.name, shade: this.weather.shade, wind: this.weather.windName() }),
       };
     }
@@ -419,6 +428,12 @@ export class Game {
       heightAt: (x, z) => data.bridges.surfaceAt(data.hf, x, z),
       coverAt: (x, z) => data.grid.at(x, z),
       radius: data.area.radius,
+      // nel mais alto si procede a fatica, tra la soia e il frumento un po' meno
+      speedFactor: (x, z) => {
+        if (data.grid.at(x, z) !== Cover.FARMLAND) return 1;
+        const lot = lotAt(data.grid, x, z);
+        return lot.edge ? 1 : CROPS[lot.crop].speed;
+      },
     };
     this.worldRoot.add(makeTerrainMesh(data.hf, data.grid, data.water));
     const bridges = makeBridges(data.bridges.decks, data.hf);
@@ -428,6 +443,9 @@ export class Game {
     this.clutter = new Clutter(data.hf, data.grid, LOW_END);
     this.clutter.group.visible = false;
     this.worldRoot.add(this.clutter.group);
+    this.crops = new Crops(data.hf, data.grid, LOW_END);
+    this.crops.setNear(false);
+    this.worldRoot.add(this.crops.group);
     const trees = placeTrees(data.hf, data.grid);
     // capitelli, croci, cippi: piccoli ostacoli rotondi (torri e campanili sono già edifici sul suolo)
     const smallPois = data.pois.filter((q) => q.kind !== 'chiesa' && q.size < 2.5);
@@ -493,6 +511,7 @@ export class Game {
     this.track = null;
     this.vegetation = null;
     this.clutter = null;
+    this.crops = null;
     this.reach = null;
     this.omap = null;
     this.mapView.setMap(null, []);
@@ -514,6 +533,8 @@ export class Game {
       this.clutter.group.visible = false;
       this.clutter.reset();
     }
+    this.crops?.setNear(false);
+    this.crops?.reset();
     this.player = new Player(this.ground);
     this.setMode({ kind: 'walk' });
     this.weather.reset(this.seed * 7 + 3, data.hf.max());
@@ -574,6 +595,7 @@ export class Game {
     this.setPhase('review');
     this.input.releasePointerLock();
     if (this.clutter) this.clutter.group.visible = false;
+    this.crops?.setNear(false);
     const [lx, lz] = this.placement.landing;
     const [tx, tz] = this.placement.target;
     this.beacon.group.visible = true;
@@ -716,6 +738,8 @@ export class Game {
       this.clutter.update(bx, bz);
       this.clutter.group.visible = true;
     }
+    this.crops?.update(bx, bz);
+    this.crops?.setNear(true);
   }
 
   private updateGround(dt: number, inp: InputState): void {
@@ -739,6 +763,7 @@ export class Game {
     this.camera.rotation.set(p.pitch + sy, p.yaw + sx, 0);
     if (this.bino) this.binoView.setBearing(p.yaw);
     this.clutter?.update(p.x, p.z);
+    this.crops?.update(p.x, p.z);
     // il nome del punto di riferimento sotto il mirino (qualche volta al secondo)
     this.poiCheck -= dt;
     if (this.poiCheck <= 0) {

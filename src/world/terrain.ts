@@ -2,21 +2,13 @@ import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, isWater, type CoverGrid } from '../data/landcover';
 import { hash2, valueNoise } from './noise';
+import { CROPS, farmLot } from '../data/crops';
 
 type RGB = [number, number, number];
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const N = (x: number, z: number, scale: number, seed: number) => valueNoise(x / scale, z / scale, seed);
-
-/** Colture dei campi: terra arata, grano, erba medica, mais, stoppie. */
-const CROPS: { color: RGB; rows: number; period: number }[] = [
-  { color: [128, 100, 72], rows: 0.12, period: 3 },
-  { color: [196, 178, 100], rows: 0.05, period: 4 },
-  { color: [112, 152, 64], rows: 0.06, period: 4 },
-  { color: [86, 126, 52], rows: 0.14, period: 5 },
-  { color: [182, 166, 112], rows: 0.07, period: 4 },
-];
 
 /** Colore di un texel del suolo nella posizione (wx, wz) in metri dall'angolo nord-ovest. */
 export function groundColor(cover: Cover, wx: number, wz: number, cx: number, cz: number): RGB {
@@ -35,19 +27,16 @@ export function groundColor(cover: Cover, wx: number, wz: number, cx: number, cz
       c = mix(c, [126, 110, 76], clamp01((N(wx, wz, 9, 5) - 0.72) * 3)); // terra nuda
       break;
     case Cover.FARMLAND: {
-      // lotti irregolari (~110×85 m) con coltura e direzione dei solchi propri
-      const u = (wx + 18 * N(wx, wz, 90, 6)) / 110;
-      const v = (wz + 18 * N(wx, wz, 90, 7)) / 85;
-      const lu = Math.floor(u);
-      const lv = Math.floor(v);
-      const crop = CROPS[Math.floor(hash2(lu, lv, 8) * CROPS.length)];
-      const dir = hash2(lu, lv, 10) < 0.5;
-      const along = dir ? wx : wz;
+      // appezzamenti con coltura e direzione dei filari propri (vedi farmLot: le piante 3D seguono la stessa scelta)
+      const lot = farmLot(wx, wz);
+      if (lot.edge) {
+        c = [104, 132, 62]; // capezzagna erbosa
+        break;
+      }
+      const crop = CROPS[lot.crop];
+      const along = lot.alongX ? wx : wz;
       const s = Math.sin((2 * Math.PI * along) / crop.period);
       c = crop.color.map((k) => k * (1 - crop.rows + crop.rows * s) * (0.94 + 0.12 * N(wx, wz, 30, 11))) as RGB;
-      // capezzagna erbosa ai bordi dei lotti
-      const edge = Math.min(u - lu, 1 - (u - lu)) * 110 < 1.6 || Math.min(v - lv, 1 - (v - lv)) * 85 < 1.6;
-      if (edge) c = [104, 132, 62];
       break;
     }
     case Cover.ORCHARD: {

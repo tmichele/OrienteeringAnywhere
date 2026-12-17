@@ -8,6 +8,8 @@ export interface Ground {
   radius: number;
   /** Ostacoli puntuali (tronchi): il giocatore ci gira intorno. */
   obstacles?: { resolve(x: number, z: number, r: number): [number, number] };
+  /** Rallentamento dovuto a ciò che si attraversa (mais alto, terra arata): 1 = nessuno. */
+  speedFactor?(x: number, z: number): number;
 }
 
 export const EYE_HEIGHT = 1.7;
@@ -148,7 +150,7 @@ export class Player {
       const h0 = g.heightAt(this.x, this.z);
       const grade = g.heightAt(this.x + dx, this.z + dz) - h0;
       this.grade += (grade - this.grade) * Math.min(1, dt * 5);
-      const cover = COVER_INFO[g.coverAt(this.x, this.z)].speed || 0.3; // se incastrato, lascia uscire piano
+      const cover = (COVER_INFO[g.coverAt(this.x, this.z)].speed || 0.3) * (g.speedFactor?.(this.x, this.z) ?? 1); // se incastrato, lascia uscire piano
       const base = running ? RUN_SPEED : WALK_SPEED;
       const v = base * amount * cover * slopeFactor(grade);
       const step = v * dt;

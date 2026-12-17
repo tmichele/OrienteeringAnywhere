@@ -15,7 +15,14 @@ Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiu
 scorrono incassati sotto il piano campagna (circa 2,4 m i fiumi e i canali, 1,5 m torrenti e fossi), tra
 sponde in pendio, e si attraversano solo sui ponti, che restano al piano con parapetti in cemento sulle
 strade e ringhiere di legno su carrarecce e sentieri, o nei guadi, scendendo nell'alveo. Edifici, pareti
-rocciose e tronchi degli alberi non si attraversano.
+rocciose e tronchi degli alberi non si attraversano. Strade, carrarecce e sentieri corrono in piano di
+traverso anche sui pendii: il versante è tagliato a monte e riportato a valle, con una scarpata ai lati.
+
+**Campi coltivati:** ogni appezzamento ha la sua coltura, con il colore e i filari visti dall'alto e le
+piante in 3D a terra, nelle proporzioni tipiche della pianura veneta: mais (il più diffuso, alto 2,6 m: da
+fuori è un muro verde che chiude la vista e dentro si avanza a fatica, a metà velocità), soia (cespugli di
+75 cm), frumento maturo (90 cm, dorato), erba medica, terra arata e stoppie. Sui bordi dei campi corre una
+capezzagna erbosa, dove si cammina liberi.
 
 **Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 70 s di corsa
 continua), mentre camminando o stando fermi si recupera. In discesa si cammina più veloci che in salita.
