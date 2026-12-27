@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
 import { hash2, rng } from './noise';
+import { fernTexture, flowerTexture, grassClumpTexture, groundDetailTexture, reedTexture } from './textures';
+import { groundColor } from './terrain';
+import { lotAt } from './crops';
+import { barkMaterial, treeModels } from './treeModels';
 
 /**
  * Dettagli del suolo vicino al giocatore: ciuffi d'erba, fiori, felci, sassi, tronchi caduti.
@@ -10,80 +14,91 @@ import { hash2, rng } from './noise';
  */
 const CELL = 16;
 const RADIUS = 72;
+/** Campioni per m²: le densità di ogni suolo sommano al massimo a questo. */
+const SAMPLES = 3.2;
+/** L'erba fitta solo vicino (oltre si vede la grana del terreno), sassi e tronchi più lontano. */
+const KIND_RADIUS: Record<Kind, number> = { grass: 40, flower: 40, fern: 58, reed: 50, rock: 72, log: 72 };
 
 type Kind = 'grass' | 'flower' | 'fern' | 'rock' | 'log' | 'reed';
 
 /** Densità per m² di ogni dettaglio, per tipo di suolo. */
 const DENSITY: Partial<Record<Cover, Partial<Record<Kind, number>>>> = {
-  [Cover.GRASS]: { grass: 0.5, flower: 0.03, rock: 0.002 },
-  [Cover.OPEN]: { grass: 0.35, flower: 0.01, rock: 0.006 },
-  [Cover.FARMLAND]: { grass: 0.06, rock: 0.002 },
-  [Cover.ORCHARD]: { grass: 0.4, flower: 0.01 },
-  [Cover.URBAN]: { grass: 0.04 },
-  [Cover.SCRUB]: { grass: 0.25, fern: 0.06, rock: 0.01 },
-  [Cover.FOREST]: { fern: 0.09, grass: 0.06, rock: 0.012, log: 0.0025 },
-  [Cover.ROCK]: { rock: 0.18, grass: 0.04 },
-  [Cover.WETLAND]: { reed: 0.5, grass: 0.2 },
+  [Cover.GRASS]: { grass: 2.4, flower: 0.05, rock: 0.002 },
+  [Cover.OPEN]: { grass: 1.8, flower: 0.015, rock: 0.006 },
+  [Cover.FARMLAND]: { grass: 0.05, rock: 0.002 },
+  [Cover.ORCHARD]: { grass: 2.0, flower: 0.015 },
+  [Cover.URBAN]: { grass: 0.35 },
+  [Cover.SCRUB]: { grass: 1.2, fern: 0.15, rock: 0.01 },
+  [Cover.FOREST]: { fern: 0.12, grass: 0.18, rock: 0.012, log: 0.0025 },
+  [Cover.ROCK]: { rock: 0.18, grass: 0.1 },
+  [Cover.WETLAND]: { reed: 0.7, grass: 0.6 },
 };
+/** Capezzagne erbose tra i campi. */
+const FIELD_EDGE: Partial<Record<Kind, number>> = { grass: 1.6, flower: 0.03 };
 
-function blades(count: number, height: number, spread: number, width: number): THREE.BufferGeometry {
+/** Quadrati incrociati (piante su texture), con normali verso l'alto e uv. */
+function cards(planes: number, w: number, h: number): THREE.BufferGeometry {
   const pos: number[] = [];
-  const rand = rng(count * 31 + Math.round(height * 100));
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + rand() * 0.6;
-    const lean = spread * (0.5 + rand() * 0.5);
-    const h = height * (0.7 + rand() * 0.5);
-    const bx = Math.cos(a) * 0.05;
-    const bz = Math.sin(a) * 0.05;
-    const px = -Math.sin(a) * width;
-    const pz = Math.cos(a) * width;
-    pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, bx + Math.cos(a) * lean, h, bz + Math.sin(a) * lean);
+  const uv: number[] = [];
+  for (let p = 0; p < planes; p++) {
+    const a = (p / planes) * Math.PI;
+    const cx = (Math.cos(a) * w) / 2;
+    const cz = (Math.sin(a) * w) / 2;
+    pos.push(-cx, 0, -cz, cx, 0, cz, cx, h, cz, -cx, 0, -cz, cx, h, cz, -cx, h, -cz);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  // normali verso l'alto: l'erba prende la luce come il terreno, senza facce scure
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const nor = new Float32Array(pos.length);
   for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   return g;
 }
 
+/** Sasso irregolare: icosaedro deformato col rumore, schiacciato. */
+function rockGeometry(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.5, 2);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n = 0.75 + 0.35 * hash2(Math.round(v.x * 9), Math.round(v.y * 9) + Math.round(v.z * 9) * 31, 5);
+    v.multiplyScalar(n);
+    pos.setXYZ(i, v.x, v.y * 0.55, v.z * 0.85);
+  }
+  g.computeVertexNormals();
+  return g.translate(0, 0.1, 0);
+}
+
 function makeGeometry(kind: Kind): THREE.BufferGeometry {
   switch (kind) {
     case 'grass':
-      return blades(6, 0.4, 0.2, 0.03);
+      return cards(3, 0.6, 0.38);
     case 'reed':
-      return blades(9, 1.4, 0.15, 0.03);
+      return cards(2, 0.9, 1.6);
     case 'fern':
-      return blades(8, 0.55, 0.55, 0.12);
-    case 'flower': {
-      const g = blades(3, 0.3, 0.05, 0.05);
-      const head = new THREE.OctahedronGeometry(0.06).translate(0, 0.3, 0);
-      head.deleteAttribute('uv');
-      const merged = new THREE.BufferGeometry();
-      const a = g.attributes.position.array as Float32Array;
-      const b = head.attributes.position.array as Float32Array; // già non indicizzata
-      merged.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b], 3));
-      merged.computeVertexNormals();
-      return merged;
-    }
+      return cards(2, 1.2, 0.75);
+    case 'flower':
+      // macchia di fiori misti (bianchi, gialli, lilla)
+      return cards(2, 1.0, 0.26);
     case 'rock':
-      return new THREE.DodecahedronGeometry(0.5, 0).scale(1, 0.55, 0.8).translate(0, 0.1, 0);
+      return rockGeometry();
     case 'log':
       return new THREE.CylinderGeometry(0.22, 0.26, 4, 7).rotateZ(Math.PI / 2).translate(0, 0.18, 0);
   }
 }
 
 const COLORS: Record<Kind, number[]> = {
-  grass: [0x79a846, 0x86b04e, 0x93b857, 0x9aaa55],
-  reed: [0x7d8f4a, 0x8f9a55, 0x6e8442],
-  fern: [0x3f6b2a, 0x4b7a30, 0x557f2e],
-  flower: [0xf2f0e6, 0xf0cf3c, 0xb98ad0, 0xe86a5a],
-  rock: [0x8e8a84, 0x9c968e, 0x7d7a76],
-  log: [0x5a4632, 0x6a5440, 0x4d3b2a],
+  grass: [0xffffff],
+  reed: [0xc8d0b0, 0xd8dcb8, 0xb8c4a0],
+  fern: [0x88a870, 0x94b078, 0x7c9c64],
+  flower: [0xffffff],
+  rock: [0xb4aea6, 0xc2bcb2, 0xa29e98],
+  log: [0xd8ccc0, 0xc8b8a8, 0xb8a898],
 };
 
-const CAPACITY: Record<Kind, number> = { grass: 30000, reed: 6000, fern: 8000, flower: 3000, rock: 2500, log: 200 };
+const CAPACITY: Record<Kind, number> = { grass: 16000, reed: 6000, fern: 6000, flower: 3000, rock: 2500, log: 200 };
 
 export class Clutter {
   readonly group = new THREE.Group();
@@ -98,9 +113,14 @@ export class Clutter {
   ) {
     this.group.name = 'clutter';
     this.density = lowEnd ? 0.5 : 1;
+    const maps: Partial<Record<Kind, THREE.Texture>> = { grass: grassClumpTexture(), fern: fernTexture(), reed: reedTexture(), flower: flowerTexture() };
     for (const kind of Object.keys(CAPACITY) as Kind[]) {
       const side = kind === 'rock' || kind === 'log' ? THREE.FrontSide : THREE.DoubleSide;
-      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side, flatShading: kind === 'rock' });
+      const map = maps[kind];
+      const mat =
+        kind === 'log'
+          ? barkMaterial(treeModels()[0])
+          : new THREE.MeshLambertMaterial({ color: 0xffffff, side, map: map ?? (kind === 'rock' ? groundDetailTexture(2) : null), alphaTest: map ? 0.45 : 0 });
       if (side === THREE.DoubleSide) {
         // fili d'erba e foglie: stessa luce su entrambe le facce (niente retro scuro)
         mat.onBeforeCompile = (sh) => {
@@ -145,7 +165,7 @@ export class Clutter {
         if (dist > RADIUS + CELL) continue;
         const rand = rng(Math.floor(hash2(gx, gz, 77) * 1e9));
         // campioni casuali nella cella: per ciascuno si decide cosa nasce lì
-        const samples = Math.round(CELL * CELL * 0.9 * this.density);
+        const samples = Math.round(CELL * CELL * SAMPLES * this.density);
         for (let i = 0; i < samples; i++) {
           const x = ox + rand() * CELL;
           const z = oz + rand() * CELL;
@@ -154,32 +174,47 @@ export class Clutter {
           const r3 = rand();
           const d = Math.hypot(x - px, z - pz);
           if (d > RADIUS) continue;
-          const table = DENSITY[this.grid.at(x, z)];
+          const cover = this.grid.at(x, z);
+          let table = DENSITY[cover];
+          if (cover === Cover.FARMLAND && lotAt(this.grid, x, z).edge) table = FIELD_EDGE;
           if (!table) continue;
-          // sceglie il tipo in base alle densità (somma ≤ 0.9 per campione)
+          // sceglie il tipo in base alle densità (somma ≤ SAMPLES per m²)
           let acc = 0;
           let kind: Kind | null = null;
           for (const [k, dens] of Object.entries(table) as [Kind, number][]) {
-            acc += dens / 0.9;
+            acc += dens / SAMPLES;
             if (r1 < acc) {
               kind = k;
               break;
             }
           }
           if (!kind) continue;
+          const kr = KIND_RADIUS[kind];
+          if (d > kr) continue;
           const im = this.meshes.get(kind)!;
           const n = counts.get(kind)!;
           if (n >= im.instanceMatrix.count) continue;
           // si rimpiccioliscono verso il bordo: niente comparse improvvise
-          const fade = Math.min(1, (RADIUS - d) / 15);
+          const fade = Math.min(1, (kr - d) / 12);
           const size = (kind === 'rock' ? 0.4 + r2 * 1.4 : kind === 'log' ? 0.8 + r2 * 0.5 : 0.7 + r2 * 0.6) * fade;
           e.set(kind === 'rock' ? r3 * 0.5 : 0, r3 * Math.PI * 2, 0);
           q.setFromEuler(e);
           s.set(size, kind === 'log' ? size : size * (0.8 + r3 * 0.4), size);
           m.compose(v.set(x, this.hf.heightAt(x, z) - (kind === 'rock' ? 0.15 * size : 0.02), z), q, s);
           im.setMatrixAt(n, m);
-          const pal = COLORS[kind];
-          col.setHex(pal[Math.floor(r2 * 997) % pal.length]);
+          if (kind === 'grass') {
+            // l'erba prende il colore del suolo su cui cresce (un po' più chiaro in punta, dalla texture)
+            const cell = this.grid.cell;
+            const gc = Math.floor((x + this.grid.half) / cell);
+            const gr = Math.floor((z + this.grid.half) / cell);
+            const [cr, cg, cb] = groundColor(cover, gc * cell, gr * cell, gc, gr);
+            const lum = (cr + cg + cb) / 3;
+            const k = (v: number) => Math.min(1, (v * 0.75 + lum * 0.25) / 185);
+            col.setRGB(k(cr), k(cg), k(cb), THREE.SRGBColorSpace);
+          } else {
+            const pal = COLORS[kind];
+            col.setHex(pal[Math.floor(r2 * 997) % pal.length]);
+          }
           im.setColorAt(n, col);
           counts.set(kind, n + 1);
         }

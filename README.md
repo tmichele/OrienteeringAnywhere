@@ -65,6 +65,18 @@ direzione e forza casuali. Le nuvole attraversano il cielo e le loro ombre scorr
 case; quando una nuvola copre il sole sopra di te la luce cala e il cielo si fa più grigio. Il meteo
 della partita è indicato all'atterraggio.
 
+**Grafica:** gli alberi (querce, frassini, pioppi, pini, abeti, alberi da frutto, cespugli) sono generati
+proceduralmente con [ez-tree](https://github.com/dgreenheck/ez-tree): rami veri, corteccia con rilievo,
+foglie a ciuffi che ondeggiano col vento. Vicino al giocatore hanno tutti i rametti, a media distanza sono
+alleggeriti e da lontano diventano sagome disegnate dagli stessi modelli. Il sole proietta ombre attorno al
+giocatore (alberi, case, ponti), l'occlusione ambientale ([N8AO](https://github.com/N8python/n8ao)) scurisce
+gli angoli e la base di tronchi e muri, e la resa finale ([postprocessing](https://github.com/pmndrs/postprocessing))
+aggiunge antialiasing SMAA, mappatura dei toni e una lieve vignettatura. Il cielo sfuma dall'azzurro dello
+zenit alla foschia dell'orizzonte. Da vicino il suolo ha la sua grana (fili d'erba, foglie secche, ghiaia,
+asfalto, zolle), i prati sono pieni di ciuffi d'erba del colore del terreno con fiori sparsi, nei boschi ci
+sono felci, sassi e tronchi caduti. Nel menu si sceglie la qualità: **alta**, **media** (senza occlusione)
+o **leggera** (senza ombre, per telefoni e PC poco potenti; è quella di base su telefoni e tablet).
+
 La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
@@ -106,3 +118,7 @@ Struttura:
 
 - Mappa e suolo: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, via Overpass API
 - Altimetria: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS Open Data)
+- Alberi: [ez-tree](https://github.com/dgreenheck/ez-tree) di Daniel Greenheck (MIT), con le sue texture di
+  foglie e cortecce (cortecce da [Poly Haven](https://polyhaven.com) e [TextureCan](https://www.texturecan.com), CC0)
+- Resa finale: [postprocessing](https://github.com/pmndrs/postprocessing) (Zlib) e
+  [N8AO](https://github.com/N8python/n8ao) (CC0); motore 3D [three.js](https://threejs.org) (MIT)

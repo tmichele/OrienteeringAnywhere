@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rng } from './noise';
+import { hash2, rng } from './noise';
+import { barkMaterial, leafMaterial, OAK_TRUNK, texturesReady, treeModels, twoSidedLight, type TreeModel } from './treeModels';
 
 const MAX_TREES = 45_000;
 const CHUNK = 250; // lato dei blocchi (m) per il livello di dettaglio
@@ -121,235 +122,383 @@ export function placeTrees(hf: Heightfield, grid: CoverGrid, seed = 7): TreeSpot
   return out;
 }
 
-/** Unisce più geometrie colorate (tronco marrone, chioma verde) in una sola, con colori per vertice. */
-function colored(parts: [THREE.BufferGeometry, number][]): THREE.BufferGeometry {
-  const c = new THREE.Color();
-  const geos = parts.map(([g, hex]) => {
-    const ng = g.index ? g.toNonIndexed() : g;
-    ng.deleteAttribute('uv');
-    c.setHex(hex);
-    const cols = new Float32Array(ng.attributes.position.count * 3);
-    for (let i = 0; i < cols.length; i += 3) c.toArray(cols, i);
-    ng.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    return ng;
+// ---------- sagome per gli alberi lontani ----------
+
+const CELL_W = 256;
+const SIDE_H = 512;
+const TOP_H = 256;
+const ATLAS_COLS = 5;
+
+interface Atlas {
+  target: THREE.WebGLRenderTarget;
+  /** Per ogni modello: rettangoli uv [u0, v0, u1, v1] della vista di lato e dall'alto. */
+  side: [number, number, number, number][];
+  top: [number, number, number, number][];
+}
+
+function makeAtlas(models: TreeModel[]): Atlas {
+  const rows = Math.ceil(models.length / ATLAS_COLS);
+  const W = CELL_W * ATLAS_COLS;
+  const H = (SIDE_H + TOP_H) * rows;
+  const target = new THREE.WebGLRenderTarget(W, H, {
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
   });
-  const merged = mergeGeometries(geos, false)!;
-  merged.computeVertexNormals();
-  return merged;
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+  target.texture.anisotropy = 4;
+  const side: Atlas['side'] = [];
+  const top: Atlas['top'] = [];
+  models.forEach((_, i) => {
+    const c = i % ATLAS_COLS;
+    const r = Math.floor(i / ATLAS_COLS);
+    const x0 = c * CELL_W;
+    const y0 = r * (SIDE_H + TOP_H);
+    side.push([x0 / W, y0 / H, (x0 + CELL_W) / W, (y0 + SIDE_H) / H]);
+    top.push([x0 / W, (y0 + SIDE_H) / H, (x0 + CELL_W) / W, (y0 + SIDE_H + TOP_H) / H]);
+  });
+  return { target, side, top };
 }
 
-const BROWN = 0x5a4632;
-const BARK = 0x857059;
-/** Altezza del tronco (prima dei rami) dell'albero scalabile a foglie larghe. */
-const OAK_TRUNK = 3.0;
-const trunk = (h: number, r: number, seg: number) => new THREE.CylinderGeometry(r * 0.7, r, h, seg, 1, true).translate(0, h / 2, 0);
-
-/** Geometrie per ogni tipo di albero: versione dettagliata (vicino) e semplificata (lontano). */
-function makeGeometries(): Record<TreeSpot['kind'], { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry }> {
-  return {
-    broadleaf: {
-      hi: colored([
-        [trunk(7, 0.28, 6), BROWN],
-        [new THREE.IcosahedronGeometry(3.4, 1).scale(1, 1.2, 1).translate(0, 9.5, 0), 0x3f6b2a],
-        [new THREE.IcosahedronGeometry(2.2, 0).translate(1.6, 7.6, 0.8), 0x46742e],
-      ]),
-      lo: colored([
-        [trunk(7, 0.28, 3), BROWN],
-        [new THREE.IcosahedronGeometry(3.6, 0).scale(1, 1.2, 1).translate(0, 9.5, 0), 0x3f6b2a],
-      ]),
-    },
-    conifer: {
-      hi: colored([
-        [trunk(4, 0.24, 6), BROWN],
-        [new THREE.ConeGeometry(2.8, 7, 8).translate(0, 6.5, 0), 0x24452a],
-        [new THREE.ConeGeometry(2.2, 6, 8).translate(0, 9.5, 0), 0x27492c],
-        [new THREE.ConeGeometry(1.4, 4.5, 8).translate(0, 12.5, 0), 0x2b4e2f],
-      ]),
-      lo: colored([
-        [trunk(4, 0.24, 3), BROWN],
-        [new THREE.ConeGeometry(2.6, 12, 5, 1, true).translate(0, 9, 0), 0x24452a],
-      ]),
-    },
-    bush: {
-      hi: colored([[new THREE.IcosahedronGeometry(1.3, 1).scale(1.2, 0.8, 1.2).translate(0, 0.8, 0), 0x4d6b2c]]),
-      lo: colored([[new THREE.IcosahedronGeometry(1.3, 0).scale(1.2, 0.8, 1.2).translate(0, 0.8, 0), 0x4d6b2c]]),
-    },
-    fruit: {
-      hi: colored([
-        [trunk(1.6, 0.15, 5), BROWN],
-        [new THREE.IcosahedronGeometry(1.8, 1).translate(0, 2.8, 0), 0x5b7d30],
-      ]),
-      lo: colored([
-        [trunk(1.6, 0.15, 3), BROWN],
-        [new THREE.IcosahedronGeometry(1.8, 0).translate(0, 2.8, 0), 0x5b7d30],
-      ]),
-    },
+/** Disegna ogni modello di lato e dall'alto nella texture delle sagome. */
+function bakeAtlas(renderer: THREE.WebGLRenderer, models: TreeModel[], atlas: Atlas): void {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x667050, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 1.6);
+  sun.position.set(0.3, 1, 0.8);
+  scene.add(sun);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  const prevTarget = renderer.getRenderTarget();
+  const prevClear = renderer.getClearColor(new THREE.Color());
+  const prevAlpha = renderer.getClearAlpha();
+  const prevAuto = renderer.autoClear;
+  const prevShadow = renderer.shadowMap.enabled;
+  renderer.shadowMap.enabled = false;
+  renderer.setRenderTarget(atlas.target);
+  // fondo trasparente ma del colore delle chiome: niente aloni scuri ai bordi nelle mipmap
+  renderer.setClearColor(0x3a4a2a, 0);
+  renderer.autoClear = false;
+  renderer.clear();
+  const W = atlas.target.width;
+  const H = atlas.target.height;
+  const opaque = (m: THREE.Material) => {
+    const c = (m as THREE.MeshLambertMaterial).clone();
+    c.onBeforeCompile = (sh) => {
+      m.onBeforeCompile.call(m, sh, renderer);
+      // dopo il ritaglio la sagoma è piena: alfa 1
+      sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.a = 1.0;');
+    };
+    c.customProgramCacheKey = () => `bake|${m.customProgramCacheKey()}`;
+    return c;
   };
+  models.forEach((m, i) => {
+    const bark = new THREE.Mesh(m.bark, opaque(barkMaterial(m)));
+    const leaves = new THREE.Mesh(m.leaves, opaque(leafMaterial(m)));
+    scene.add(bark, leaves);
+    const r = m.radius * 1.04;
+    // di lato
+    const [su0, sv0] = atlas.side[i];
+    cam.left = -r;
+    cam.right = r;
+    cam.bottom = 0;
+    cam.top = m.height * 1.02;
+    cam.position.set(0, 0, 100);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(0, 0, 0);
+    cam.updateProjectionMatrix();
+    // (viewport e scissor della texture, non quelli del canvas)
+    atlas.target.viewport.set(su0 * W, sv0 * H, CELL_W, SIDE_H);
+    atlas.target.scissor.set(su0 * W, sv0 * H, CELL_W, SIDE_H);
+    atlas.target.scissorTest = true;
+    renderer.setRenderTarget(atlas.target);
+    renderer.render(scene, cam);
+    // dall'alto
+    const [tu0, tv0] = atlas.top[i];
+    cam.left = -r;
+    cam.right = r;
+    cam.bottom = -r;
+    cam.top = r;
+    cam.position.set(0, 120, 0);
+    cam.up.set(0, 0, -1);
+    cam.lookAt(0, 0, 0);
+    cam.updateProjectionMatrix();
+    atlas.target.viewport.set(tu0 * W, tv0 * H, CELL_W, TOP_H);
+    atlas.target.scissor.set(tu0 * W, tv0 * H, CELL_W, TOP_H);
+    renderer.setRenderTarget(atlas.target);
+    renderer.render(scene, cam);
+    scene.remove(bark, leaves);
+    (bark.material as THREE.Material).dispose();
+    (leaves.material as THREE.Material).dispose();
+  });
+  atlas.target.scissorTest = false;
+  atlas.target.viewport.set(0, 0, W, H);
+  atlas.target.scissor.set(0, 0, W, H);
+  renderer.setRenderTarget(prevTarget);
+  renderer.setClearColor(prevClear, prevAlpha);
+  renderer.autoClear = prevAuto;
+  renderer.shadowMap.enabled = prevShadow;
+  // le mipmap vanno rigenerate dopo aver disegnato nella texture
+  atlas.target.texture.needsUpdate = true;
+  renderer.initRenderTarget(atlas.target);
 }
 
-type V3 = [number, number, number];
+/** Sagoma: due rettangoli incrociati con la vista di lato e uno orizzontale con quella dall'alto. */
+function impostorGeometry(m: TreeModel, side: number[], top: number[]): THREE.BufferGeometry {
+  const r = m.radius * 1.04;
+  const h = m.height * 1.02;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const [su0, sv0, su1, sv1] = side;
+  for (const a of [0, Math.PI / 2]) {
+    const cx = Math.cos(a) * r;
+    const cz = -Math.sin(a) * r;
+    pos.push(-cx, 0, -cz, cx, 0, cz, cx, h, cz, -cx, 0, -cz, cx, h, cz, -cx, h, -cz);
+    uv.push(su0, sv0, su1, sv0, su1, sv1, su0, sv0, su1, sv1, su0, sv1);
+  }
+  // la vista dall'alto, all'altezza media della chioma
+  const [tu0, tv0, tu1, tv1] = top;
+  const y = h * (m.kind === 'conifer' ? 0.45 : 0.62);
+  pos.push(-r, y, r, r, y, r, r, y, -r, -r, y, r, r, y, -r, -r, y, -r);
+  uv.push(tu0, tv0, tu1, tv0, tu1, tv1, tu0, tv0, tu1, tv1, tu0, tv1);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const nor = new Float32Array(pos.length);
+  for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.computeBoundingSphere();
+  return g;
+}
 
-/** Ramo: cilindro aperto da a a b, che si assottiglia da r0 a r1. */
-function limb(a: V3, b: V3, r0: number, r1: number, seg: number): THREE.BufferGeometry {
-  const va = new THREE.Vector3(...a);
-  const vb = new THREE.Vector3(...b);
-  const dir = vb.clone().sub(va);
-  const len = dir.length();
-  const g = new THREE.CylinderGeometry(r1, r0, len, seg, 1, true);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
-  const mid = va.add(vb).multiplyScalar(0.5);
-  return g.translate(mid.x, mid.y, mid.z);
+/** Materiale delle sagome di un modello: sparisce entro uHi metri dalla camera, dove c'è l'albero vero. */
+function impostorMaterial(map: THREE.Texture, uHi: { value: number }): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, color: 0xe8e8e8 });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uHi = uHi;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uHi;').replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+#ifdef USE_INSTANCING
+{
+  vec3 ip = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  transformed *= step(uHi, distance(ip, cameraPosition));
+}
+#endif`,
+    );
+  };
+  twoSidedLight(mat);
+  return mat;
+}
+
+// ---------- vegetazione ----------
+
+/** Distanza (m) entro cui gli alberi sono veri modelli 3D; oltre, sagome. */
+const HI_DIST = 75;
+const HI_DIST_LOW = 48;
+/** Di quanto ci si può spostare prima di ricalcolare gli alberi vicini. */
+const STEP = 6;
+const GRID = 32;
+/** Raggio dei veri modelli rispetto a HI_DIST per tipo (i cespugli sono tanti e piccoli). */
+const KIND_DIST: Record<TreeSpot['kind'], number> = { broadleaf: 1, conifer: 1, fruit: 0.8, bush: 0.6 };
+
+/** Modello di ogni albero: varianti alternate in modo riproducibile. */
+function modelIndex(models: TreeModel[], s: TreeSpot): number {
+  const options = models.map((m, i) => [m, i] as const).filter(([m]) => m.kind === s.kind && m.climbable === !!s.climbable);
+  if (!options.length) return 0;
+  const h = hash2(Math.round(s.x * 3), Math.round(s.z * 3), 71);
+  // pini e abeti più in alto, pioppi vicino all'acqua e in pianura: qui basta l'alternanza
+  return options[Math.floor(h * options.length)][1];
+}
+
+interface HiSet {
+  bark: THREE.InstancedMesh;
+  leaves: THREE.InstancedMesh;
+  midBark: THREE.InstancedMesh;
+  midLeaves: THREE.InstancedMesh;
+  uHi: { value: number };
+  kindDist: number;
 }
 
 /**
- * Alberi scalabili, ben riconoscibili: una grande latifoglia ramificata (tronco grosso, cinque rami
- * aperti ciascuno con la sua chioma) e una vecchia conifera dal tronco nudo con palchi di rami secchi.
- * Cime alla stessa quota di treeTop().
- */
-function makeClimbGeometries(): { broadleaf: { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry }; conifer: { hi: THREE.BufferGeometry; lo: THREE.BufferGeometry } } {
-  const oak = (detail: 0 | 1, seg: number) => {
-    // corteccia più chiara degli altri alberi: si notano anche nel bosco fitto
-    const parts: [THREE.BufferGeometry, number][] = [[trunk(OAK_TRUNK, 0.38, seg + 1), BARK]];
-    parts.push([limb([0, OAK_TRUNK - 0.2, 0], [0.2, 9.6, -0.1], 0.26, 0.12, seg), BARK]);
-    const greens = [0x3d6a2a, 0x47762f, 0x416f2b];
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + 0.3;
-      // rami bassi e aperti, quasi all'altezza degli occhi
-      const h0 = 2.2 + (k % 2) * 0.55;
-      const elbow: V3 = [Math.cos(a) * 1.9, h0 + 1.3, Math.sin(a) * 1.9];
-      const end: V3 = [Math.cos(a) * 3.5, 6.3 + (k % 3) * 0.5, Math.sin(a) * 3.5];
-      parts.push([limb([Math.cos(a) * 0.2, h0, Math.sin(a) * 0.2], elbow, 0.24, 0.16, seg), BARK]);
-      parts.push([limb(elbow, end, 0.16, 0.08, seg), BARK]);
-      // rametti secondari
-      for (const side of [-1, 1]) {
-        const b = a + side * 0.9;
-        parts.push([limb(elbow, [elbow[0] + Math.cos(b) * 1.5, elbow[1] + 1.6, elbow[2] + Math.sin(b) * 1.5], 0.08, 0.035, Math.max(3, seg - 2)), BARK]);
-      }
-      const r = 1.9 + (k % 2) * 0.35;
-      parts.push([new THREE.IcosahedronGeometry(r, detail).translate(end[0], end[1] + 1.1, end[2]), greens[k % 3]]);
-    }
-    parts.push([new THREE.IcosahedronGeometry(2.6, detail).scale(1, 0.95, 1).translate(0.2, 11.1, -0.1), 0x447330]);
-    return colored(parts);
-  };
-  const spruce = (seg: number, stubs: boolean) => {
-    const parts: [THREE.BufferGeometry, number][] = [[trunk(12.5, 0.3, seg + 1), BROWN]];
-    if (stubs)
-      for (let l = 0; l < 5; l++) {
-        const h = 1.9 + l * 0.85;
-        const len = 1.7 - l * 0.12;
-        for (let k = 0; k < 5; k++) {
-          const a = (k / 5) * Math.PI * 2 + l * 0.7;
-          const r = 0.27 * (1 - 0.3 * (h / 12.5));
-          parts.push([limb([Math.cos(a) * r, h, Math.sin(a) * r], [Math.cos(a) * len, h - 0.35, Math.sin(a) * len], 0.06, 0.025, 4), 0x6b5843]);
-        }
-      }
-    parts.push([new THREE.ConeGeometry(2.9, 5.5, 9).translate(0, 8.0, 0), 0x24452a]);
-    parts.push([new THREE.ConeGeometry(2.2, 4.6, 9).translate(0, 10.6, 0), 0x27492c]);
-    parts.push([new THREE.ConeGeometry(1.4, 4.3, 9).translate(0, 12.6, 0), 0x2b4e2f]);
-    return colored(parts);
-  };
-  return {
-    broadleaf: { hi: oak(1, 6), lo: oak(0, 3) },
-    conifer: { hi: spruce(6, true), lo: spruce(3, false) },
-  };
-}
-
-/** Distanza (m) dal centro del blocco entro cui si usano gli alberi dettagliati. */
-const HI_DIST = 330;
-
-interface Chunk {
-  center: THREE.Vector3;
-  hi: THREE.Group;
-  lo: THREE.Group;
-}
-
-/**
- * Vegetazione: InstancedMesh raggruppate a blocchi. I blocchi vicini usano alberi dettagliati,
- * quelli lontani una versione semplificata: così il bosco resta visibile anche da lontano.
+ * Vegetazione. Ogni albero ha la sua sagoma (InstancedMesh a blocchi di 250 m, usata anche per la mira);
+ * attorno alla camera le sagome lasciano il posto ai modelli 3D con rami e foglie, che proiettano ombra.
  */
 export class Vegetation {
   readonly group = new THREE.Group();
-  private chunks: Chunk[] = [];
-  /** Mesh semplificate da usare per la mira (raycast): userData.spots = alberi delle istanze. */
+  /** Mesh per la mira (raycast): userData.spots = alberi delle istanze. */
   readonly pickables: THREE.InstancedMesh[] = [];
+  private models: TreeModel[];
+  private spots: TreeSpot[];
+  private modelOf: Uint8Array;
+  private tint: Float32Array;
+  private grid = new Map<number, number[]>();
+  private hi: HiSet[] = [];
+  private last = new THREE.Vector3(Infinity, 0, 0);
+  private lastRange = 0;
+  private readonly hiDist: number;
+  private readonly nearDist: number;
+  private atlas: Atlas;
+  /** Le sagome sono pronte (texture caricate e disegnate). */
+  ready: Promise<void>;
 
-  constructor(spots: TreeSpot[], half: number) {
+  constructor(spots: TreeSpot[], half: number, renderer: THREE.WebGLRenderer, lowEnd = false) {
     this.group.name = 'vegetation';
-    const geos = makeGeometries();
-    const climbGeos = makeClimbGeometries();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.spots = spots;
+    this.hiDist = lowEnd ? HI_DIST_LOW : HI_DIST;
+    this.nearDist = lowEnd ? 16 : 26;
+    const models = (this.models = treeModels());
+    this.modelOf = new Uint8Array(spots.length);
+    this.tint = new Float32Array(spots.length * 3);
+    const col = new THREE.Color();
+    const rand = rng(1);
+    spots.forEach((s, i) => {
+      this.modelOf[i] = modelIndex(models, s);
+      // variazione di tinta e luminosità per albero
+      col.setHSL(0.22 + (rand() - 0.5) * 0.08, 0.15 + rand() * 0.2, 0.82 + rand() * 0.16);
+      this.tint.set([col.r * 1.12, col.g * 1.12, col.b * 1.12], i * 3);
+      const k = Math.floor((s.z + half) / GRID) * 4096 + Math.floor((s.x + half) / GRID);
+      let cell = this.grid.get(k);
+      if (!cell) this.grid.set(k, (cell = []));
+      cell.push(i);
+    });
+    this.half = half;
+
+    this.atlas = makeAtlas(models);
+    const impostorGeos = models.map((m, i) => impostorGeometry(m, this.atlas.side[i], this.atlas.top[i]));
+    const impostorMats: THREE.MeshLambertMaterial[] = [];
+    // modelli veri: capienza per tipo
+    models.forEach((m) => {
+      const uHi = { value: 0 };
+      impostorMats.push(impostorMaterial(this.atlas.target.texture, uHi));
+      const cap = Math.round((m.climbable ? 60 : m.kind === 'bush' ? 900 : 1100) * (lowEnd ? 0.6 : 1));
+      const hiCap = Math.round(cap * 0.3);
+      const bark = new THREE.InstancedMesh(m.bark, barkMaterial(m), hiCap);
+      const leaves = new THREE.InstancedMesh(m.leaves, leafMaterial(m), hiCap);
+      const midBark = new THREE.InstancedMesh(m.midBark, barkMaterial(m), cap);
+      const midLeaves = new THREE.InstancedMesh(m.midLeaves, leafMaterial(m), cap);
+      for (const im of [bark, leaves, midBark, midLeaves]) {
+        im.count = 0;
+        im.frustumCulled = false;
+        im.castShadow = true;
+        im.receiveShadow = true;
+        im.name = `tree-${m.id}`;
+        this.group.add(im);
+      }
+      this.hi.push({ bark, leaves, midBark, midLeaves, uHi, kindDist: KIND_DIST[m.kind] });
+    });
+
+    // sagome a blocchi
     const nChunks = Math.ceil((2 * half) / CHUNK);
-    const buckets = new Map<number, TreeSpot[]>();
-    for (const s of spots) {
+    const buckets = new Map<number, number[]>();
+    spots.forEach((s, i) => {
       const cx = Math.min(nChunks - 1, Math.floor((s.x + half) / CHUNK));
       const cz = Math.min(nChunks - 1, Math.floor((s.z + half) / CHUNK));
-      const k = cz * nChunks + cx;
+      const k = (cz * nChunks + cx) * 32 + this.modelOf[i];
       let b = buckets.get(k);
       if (!b) buckets.set(k, (b = []));
-      b.push(s);
-    }
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const v = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    const col = new THREE.Color();
-    const up = new THREE.Vector3(0, 1, 0);
-    let seed = 1;
+      b.push(i);
+    });
+    const m4 = new THREE.Matrix4();
     for (const [k, list] of buckets) {
-      const hi = new THREE.Group();
-      const lo = new THREE.Group();
-      const cx = (k % nChunks) * CHUNK - half + CHUNK / 2;
-      const cz = Math.floor(k / nChunks) * CHUNK - half + CHUNK / 2;
-      const variants = [
-        ...(['broadleaf', 'conifer', 'bush', 'fruit'] as const).map((kind) => ({
-          geo: geos[kind],
-          items: list.filter((s) => s.kind === kind && !s.climbable),
-        })),
-        ...(['broadleaf', 'conifer'] as const).map((kind) => ({
-          geo: climbGeos[kind],
-          items: list.filter((s) => s.kind === kind && s.climbable),
-        })),
-      ];
-      for (const { geo, items } of variants) {
-        if (!items.length) continue;
-        const ims = [new THREE.InstancedMesh(geo.hi, mat, items.length), new THREE.InstancedMesh(geo.lo, mat, items.length)];
-        ims[1].userData.spots = items;
-        this.pickables.push(ims[1]);
-        const rand = rng(seed++);
-        items.forEach((s, i) => {
-          q.setFromAxisAngle(up, s.rot);
-          sc.set(s.scale, s.scale * s.stretch, s.scale);
-          m.compose(v.set(s.x, s.y - 0.2, s.z), q, sc);
-          // variazione di tinta e luminosità per albero
-          col.setHSL(0.22 + (rand() - 0.5) * 0.1, rand() * 0.25, 0.78 + rand() * 0.2);
-          for (const im of ims) {
-            im.setMatrixAt(i, m);
-            im.setColorAt(i, col);
-          }
-        });
-        for (const im of ims) {
-          im.instanceMatrix.needsUpdate = true;
-          if (im.instanceColor) im.instanceColor.needsUpdate = true;
-          im.computeBoundingSphere();
-        }
-        hi.add(ims[0]);
-        lo.add(ims[1]);
-      }
-      const y = list.reduce((a, s) => a + s.y, 0) / list.length;
-      this.group.add(hi, lo);
-      this.chunks.push({ center: new THREE.Vector3(cx, y, cz), hi, lo });
+      const mi = k % 32;
+      const im = new THREE.InstancedMesh(impostorGeos[mi], impostorMats[mi], list.length);
+      im.userData.spots = list.map((i) => spots[i]);
+      list.forEach((si, j) => {
+        im.setMatrixAt(j, this.matrix(si, m4));
+        im.setColorAt(j, col.fromArray(this.tint, si * 3));
+      });
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.receiveShadow = true;
+      im.name = 'tree-impostors';
+      this.pickables.push(im);
+      this.group.add(im);
     }
+    this.ready = texturesReady().then(() => bakeAtlas(renderer, models, this.atlas));
   }
 
-  /** Sceglie per ogni blocco la versione dettagliata o semplificata in base alla distanza dalla camera. */
+  private half: number;
+
+  private matrix(i: number, m: THREE.Matrix4): THREE.Matrix4 {
+    const s = this.spots[i];
+    _q.setFromAxisAngle(_up, s.rot);
+    _s.set(s.scale, s.scale * s.stretch, s.scale);
+    return m.compose(_v.set(s.x, s.y - 0.2, s.z), _q, _s);
+  }
+
+  /** Alberi veri attorno alla camera; range > 1 col binocolo (arrivano più lontano). */
   updateLod(cam: THREE.Vector3, range = 1): void {
-    for (const c of this.chunks) {
-      const near = c.center.distanceTo(cam) < HI_DIST * range;
-      c.hi.visible = near;
-      c.lo.visible = !near;
-    }
+    if (this.last.distanceTo(cam) < STEP && Math.abs(range - this.lastRange) < 0.05) return;
+    this.last.copy(cam);
+    this.lastRange = range;
+    const base = Math.min(220, this.hiDist * range);
+    const R = base + STEP;
+    // candidati vicini, per modello, con la distanza
+    const near: [number, number][][] = this.models.map(() => []);
+    const half = this.half;
+    const c0 = Math.floor((cam.x - R + half) / GRID);
+    const c1 = Math.floor((cam.x + R + half) / GRID);
+    const r0 = Math.floor((cam.z - R + half) / GRID);
+    const r1 = Math.floor((cam.z + R + half) / GRID);
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const cell = this.grid.get(r * 4096 + c);
+        if (!cell) continue;
+        for (const i of cell) {
+          const s = this.spots[i];
+          const mi = this.modelOf[i];
+          const d = Math.hypot(s.x - cam.x, s.y - 0.2 - cam.y, s.z - cam.z);
+          if (d < base * this.hi[mi].kindDist + STEP) near[mi].push([i, d]);
+        }
+      }
+    const m4 = new THREE.Matrix4();
+    const col = new THREE.Color();
+    near.forEach((list, mi) => {
+      const h = this.hi[mi];
+      const cap = h.midBark.instanceMatrix.count;
+      let dist = base * h.kindDist;
+      list.sort((a, b) => a[1] - b[1]);
+      if (list.length > cap) {
+        list.length = cap;
+        dist = Math.max(0, list[cap - 1][1] - STEP);
+      }
+      h.uHi.value = dist;
+      // i più vicini con tutti i rametti, gli altri alleggeriti
+      const nearD = this.nearDist * h.kindDist;
+      let nHi = 0;
+      let nMid = 0;
+      for (const [i, d] of list) {
+        this.matrix(i, m4);
+        col.fromArray(this.tint, i * 3);
+        if (d < nearD && nHi < h.bark.instanceMatrix.count) {
+          h.bark.setMatrixAt(nHi, m4);
+          h.leaves.setMatrixAt(nHi, m4);
+          h.leaves.setColorAt(nHi++, col);
+        } else {
+          h.midBark.setMatrixAt(nMid, m4);
+          h.midLeaves.setMatrixAt(nMid, m4);
+          h.midLeaves.setColorAt(nMid++, col);
+        }
+      }
+      h.bark.count = h.leaves.count = nHi;
+      h.midBark.count = h.midLeaves.count = nMid;
+      for (const im of [h.bark, h.leaves, h.midBark, h.midLeaves]) {
+        im.instanceMatrix.needsUpdate = true;
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      }
+    });
+  }
+
+  /** Forza il ricalcolo al prossimo updateLod (es. dopo un teletrasporto). */
+  reset(): void {
+    this.last.set(Infinity, 0, 0);
   }
 }
+
+const _q = new THREE.Quaternion();
+const _s = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
 
 /** Lato del tronco su cui stanno i pioli (radianti, nel piano x-z). */
 export function stepsSide(s: TreeSpot): number {

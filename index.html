@@ -22,6 +22,14 @@
           <input id="radius" type="range" min="300" max="2000" step="100" value="800" />
         </label>
         <p id="pick-info" class="muted"></p>
+        <label class="field">
+          Grafica:
+          <select id="quality">
+            <option value="alta">alta (ombre, occlusione, alberi dettagliati)</option>
+            <option value="media">media (ombre, senza occlusione)</option>
+            <option value="leggera">leggera (per telefoni e PC poco potenti)</option>
+          </select>
+        </label>
         <button id="start" class="primary">Paracadutati!</button>
         <details>
           <summary>Comandi</summary>

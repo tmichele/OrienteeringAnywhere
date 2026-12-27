@@ -3,6 +3,7 @@ import type { Heightfield } from '../data/elevation';
 import { Cover, isWater, type CoverGrid } from '../data/landcover';
 import { hash2, valueNoise } from './noise';
 import { CROPS, farmLot } from '../data/crops';
+import { groundDetailTexture } from './textures';
 
 type RGB = [number, number, number];
 
@@ -16,7 +17,7 @@ export function groundColor(cover: Cover, wx: number, wz: number, cx: number, cz
   let c: RGB;
   switch (cover) {
     case Cover.GRASS: {
-      c = mix([100, 148, 62], [142, 172, 82], N(wx, wz, 18, 1));
+      c = mix([98, 136, 62], [138, 156, 80], N(wx, wz, 18, 1));
       c = mix(c, [168, 164, 96], clamp01((N(wx, wz, 70, 2) - 0.68) * 4)); // chiazze secche
       const f = hash2(cx, cz, 3);
       if (f < 0.006) c = f < 0.002 ? [236, 234, 220] : f < 0.004 ? [232, 206, 72] : [176, 134, 196]; // fiori
@@ -134,6 +135,41 @@ function makeWaterMask(grid: CoverGrid): THREE.DataTexture {
   return tex;
 }
 
+/** Classe di grana del suolo per ogni cella (0 erba, 1 lettiera, 2 ghiaia, 3 asfalto, 4 terra, 6 niente). */
+export function detailClass(c: Cover): number {
+  switch (c) {
+    case Cover.FOREST:
+    case Cover.SCRUB:
+      return 1;
+    case Cover.TRACK:
+    case Cover.PATH:
+    case Cover.ROCK:
+    case Cover.CLIFF:
+      return 2;
+    case Cover.ROAD:
+      return 3;
+    case Cover.FARMLAND:
+      return 4;
+    case Cover.WATER:
+    case Cover.STREAM:
+    case Cover.SNOW:
+      return 6;
+    default:
+      return 0;
+  }
+}
+
+function makeClassTexture(grid: CoverGrid): THREE.DataTexture {
+  const n = grid.size;
+  const data = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++) data[i] = detailClass(grid.data[i] as Cover) * 40;
+  const tex = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /** Uniform condivisa per l'animazione dell'acqua. */
 export const waterTime = { value: 0 };
 
@@ -146,21 +182,38 @@ float dNoise(vec2 p) {
 }`;
 
 /** Grana fine procedurale (da vicino) e acqua con riflesso del cielo e increspature. */
-function enhanceTerrainMaterial(mat: THREE.MeshLambertMaterial, water: THREE.Texture): void {
+function enhanceTerrainMaterial(mat: THREE.MeshLambertMaterial, water: THREE.Texture, cls: THREE.Texture): void {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = waterTime;
     s.uniforms.uWater = { value: water };
+    s.uniforms.uClass = { value: cls };
+    for (let k = 0; k < 5; k++) s.uniforms[`uD${k}`] = { value: groundDetailTexture(k as 0 | 1 | 2 | 3 | 4) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime;\nuniform sampler2D uWater;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nuniform float uTime;\nuniform sampler2D uWater;\nuniform sampler2D uClass;\nuniform sampler2D uD0, uD1, uD2, uD3, uD4;\n${NOISE_GLSL}`,
+      )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
 float dd = length(vWPos - cameraPosition);
-float grain = dNoise(vWPos.xz * 2.1) * 0.6 + dNoise(vWPos.xz * 7.3) * 0.4;
-diffuseColor.rgb *= mix(0.78 + 0.44 * grain, 1.0, smoothstep(30.0, 140.0, dd));`,
+// grana del suolo da vicino: fili d'erba, foglie secche, ghiaia, asfalto, zolle (sfuma con la distanza)
+float cls = floor(texture2D(uClass, vec2(vMapUv.x, 1.0 - vMapUv.y)).r * 6.375 + 0.5);
+vec2 gp = vWPos.xz;
+float det = 0.5;
+if (cls < 0.5) det = texture2D(uD0, gp / 1.7).r * 0.65 + texture2D(uD0, gp / 6.3 + 0.37).r * 0.35;
+else if (cls < 1.5) det = texture2D(uD1, gp / 2.2).r * 0.7 + texture2D(uD1, gp / 7.9 + 0.21).r * 0.3;
+else if (cls < 2.5) det = texture2D(uD2, gp / 1.4).r * 0.7 + texture2D(uD2, gp / 5.1 + 0.6).r * 0.3;
+else if (cls < 3.5) det = texture2D(uD3, gp / 2.6).r;
+else if (cls < 4.5) det = texture2D(uD4, gp / 2.0).r * 0.7 + texture2D(uD4, gp / 7.0 + 0.4).r * 0.3;
+float nearD = 1.0 - smoothstep(20.0, 150.0, dd);
+diffuseColor.rgb *= 1.0 + (det - 0.5) * 1.5 * nearD;
+// variazioni ampie, a tutte le distanze: il suolo non è mai una tinta unita
+float macro = dNoise(gp * 0.045) * 0.6 + dNoise(gp * 0.17) * 0.4;
+diffuseColor.rgb *= 0.9 + 0.2 * macro;`,
       )
       .replace(
         '#include <opaque_fragment>',
@@ -194,7 +247,7 @@ export function makeTerrainMesh(hf: Heightfield, grid: CoverGrid, water: CoverGr
   geo.computeBoundingSphere();
 
   const mat = new THREE.MeshLambertMaterial({ map: makeGroundTexture(grid) });
-  enhanceTerrainMaterial(mat, makeWaterMask(water));
+  enhanceTerrainMaterial(mat, makeWaterMask(water), makeClassTexture(grid));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'terrain';
   // bordo che scende sotto il terreno: copre eventuali fessure col terreno lontano

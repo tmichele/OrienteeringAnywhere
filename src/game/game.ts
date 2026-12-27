@@ -16,6 +16,9 @@ import { makeBridges } from '../world/bridges';
 import { makePoiModels, poiGround } from '../world/landmarkModels';
 import type { Poi } from '../data/landmarks';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
+import { windTime } from '../world/treeModels';
+import { Pipeline } from '../world/pipeline';
+import { SkyDome } from '../world/skydome';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
 import { rayTerrain, axisAim } from './aim';
@@ -72,15 +75,28 @@ export interface GameHooks {
   onConfirm?: (where: 'idle' | 'review') => void;
 }
 
-const SKY = new THREE.Color(0xb9cfe0);
+const SKY = new THREE.Color(0xc4d6e6);
 const OVERCAST = new THREE.Color(0xc4c9ce);
+/** Azzurro allo zenit, col sereno e col coperto. */
+const ZENITH = new THREE.Color(0x5b8cc8);
+const ZENITH_OVERCAST = new THREE.Color(0xa4adb6);
 const SUN_INTENSITY = 2.2;
 const WIN_DISTANCE = 3.5;
 const VFOV = 60; // campo visivo verticale a terra, simile a quello umano su uno schermo
 /** Foschia atmosferica: lieve da vicino, i rilievi più lontani sfumano nel cielo. */
 const HAZE_NEAR = 400;
 const HAZE_FAR = FAR_HALF * 0.92;
-const LOW_END = navigator.maxTouchPoints > 0;
+/** Qualità grafica scelta nel menu (salvata nel browser); di base leggera su telefoni e tablet. */
+export type Quality = 'alta' | 'media' | 'leggera';
+export function graphicsQuality(): Quality {
+  const q = localStorage.getItem('oa-quality');
+  if (q === 'alta' || q === 'media' || q === 'leggera') return q;
+  return navigator.maxTouchPoints > 0 ? 'leggera' : 'alta';
+}
+const QUALITY = graphicsQuality();
+const LOW_END = QUALITY !== 'alta';
+/** Mezzo lato (m) dell'area attorno al giocatore in cui il sole proietta ombre. */
+const SHADOW_HALF = LOW_END ? 45 : 70;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -136,6 +152,9 @@ export class Game {
   private bino = false;
   private binoView = new BinocularsView();
   private sunLight: THREE.DirectionalLight;
+  private sunDir = new THREE.Vector3();
+  private skyDome: SkyDome;
+  private pipeline!: Pipeline;
   private weather: Weather;
   private sky = SKY.clone();
 
@@ -157,18 +176,35 @@ export class Game {
     private hooks: GameHooks,
   ) {
     // depth buffer logaritmico: da 20 cm a oltre 10 km senza sfarfallii
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+    // (l'antialiasing lo fa SMAA nella resa finale: con l'occlusione ambientale l'MSAA non serve)
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // ombre del sole attorno al giocatore (alberi, case, ponti, monumenti)
+    this.renderer.shadowMap.enabled = QUALITY !== 'leggera';
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.input = new Input(canvas);
+    this.pipeline = new Pipeline(this.renderer, this.scene, this.camera, LOW_END);
+    if (QUALITY === 'leggera') this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     this.scene.background = this.sky;
     this.scene.fog = new THREE.Fog(this.sky, HAZE_NEAR, HAZE_FAR);
-    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x56603e, 1.5);
+    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x66704a, 1.8);
     const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
     sun.position.set(-0.6, 1, 0.45);
+    this.sunDir.copy(sun.position).normalize();
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(LOW_END ? 1024 : 2048, LOW_END ? 1024 : 2048);
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -SHADOW_HALF;
+    sc.right = sc.top = SHADOW_HALF;
+    sc.near = 1;
+    sc.far = 900;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.06;
     this.sunLight = sun;
     this.weather = new Weather(sun.position);
-    this.scene.add(hemi, sun, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun, this.waypoints.group);
+    this.skyDome = new SkyDome(sun.position);
+    this.scene.add(this.skyDome.mesh, hemi, sun, sun.target, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun, this.waypoints.group);
     this.camera.rotation.order = 'YXZ';
     canvas.addEventListener('click', () => {
       if (this.phase === 'ground') this.input.requestPointerLock();
@@ -214,6 +250,13 @@ export class Game {
         decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
         pois: () => this.pois.map((q) => ({ kind: q.p.kind, x: q.p.x, z: q.p.z, height: q.top - q.base, label: q.p.label })),
         wpPos: () => this.waypoints.items.map((w) => [w.x, w.y, w.z]),
+        vegShow: (filter: string, on: boolean) => {
+          this.vegetation?.group.traverse((o) => {
+            if ((o as THREE.Mesh).isMesh && o.name.includes(filter)) o.visible = on;
+          });
+          const r = this.renderer.info.render;
+          return { tris: r.triangles, calls: r.calls };
+        },
         cropsShow: (on: boolean) => {
           if (this.crops) this.crops.group.visible = on;
           return this.crops?.group.children.map((c) => `${c.name}:${(c as THREE.InstancedMesh).count ?? ''}`);
@@ -253,8 +296,19 @@ export class Game {
     const [x, z] = p && onGround ? [p.x, p.z] : [this.camera.position.x, this.camera.position.z];
     const shade = this.weather.update(t, dt, x, z, this.camera.position);
     this.sunLight.intensity = SUN_INTENSITY * (1 - 0.8 * shade);
+    // la mappa delle ombre segue il giocatore (o il punto sotto la camera), a passi di un texel: niente tremolii
+    const texel = (2 * SHADOW_HALF) / this.sunLight.shadow.mapSize.x;
+    const gx = Math.round(x / texel) * texel;
+    const gz = Math.round(z / texel) * texel;
+    const gy = this.world ? this.world.hf.heightAt(gx, gz) : 0;
+    this.sunLight.target.position.set(gx, gy, gz);
+    this.sunLight.position.copy(this.sunDir).multiplyScalar(400).add(this.sunLight.target.position);
     this.sky.copy(SKY).lerp(OVERCAST, Math.min(1, this.weather.preset.coverage * 0.55 + shade * 0.3));
     (this.scene.fog as THREE.Fog).color.copy(this.sky);
+    const cover = Math.min(1, this.weather.preset.coverage * 0.8 + shade * 0.35);
+    this.skyDome.horizon.copy(this.sky);
+    this.skyDome.zenith.copy(ZENITH).lerp(ZENITH_OVERCAST, cover);
+    this.skyDome.update(this.camera, 1 - 0.85 * shade);
   }
 
   /** Messaggio breve al centro in basso. */
@@ -415,6 +469,7 @@ export class Game {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.pipeline.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -453,12 +508,15 @@ export class Game {
       ...trees.filter((t) => trunkRadius(t) > 0).map((t) => ({ x: t.x, z: t.z, r: trunkRadius(t) })),
       ...smallPois.map((q) => ({ x: q.x, z: q.z, r: q.kind === 'monumento' ? 1.4 : q.kind === 'vetta' ? 0.9 : 0.6 })),
     ]);
-    this.vegetation = new Vegetation(trees, data.half);
+    this.vegetation = new Vegetation(trees, data.half, this.renderer, LOW_END);
     this.worldRoot.add(this.vegetation.group);
     // gli alberi scalabili fuori dall'area di gioco non si possono raggiungere: niente simboli né prompt
     this.climbTrees = trees.filter((t) => t.climbable && Math.hypot(t.x, t.z) < data.area.radius - 2);
     const steps = makeClimbSteps(this.climbTrees);
-    if (steps) this.worldRoot.add(steps);
+    if (steps) {
+      steps.name = 'climb-steps';
+      this.worldRoot.add(steps);
+    }
     const b = makeBuildings(data.features, data.hf);
     // chiese, campanili, capitelli, torri: riconoscibili da lontano e col binocolo
     const poiMesh = makePoiModels(data.pois, (x, z) => data.hf.heightAt(x, z));
@@ -476,6 +534,7 @@ export class Game {
     const reach = this.reach;
     this.vehicles = placeVehicles(data.grid, (x, z) => reach.ok(x, z), data.area.radius, rng(17)).map((s, i) => {
       const v: Vehicle = { ...s, home: { ...s }, obj: makeVehicleModel(s.kind, i) };
+      v.obj.name = 'vehicles';
       this.worldRoot.add(v.obj);
       this.parkVehicle(v);
       return v;
@@ -484,9 +543,14 @@ export class Game {
     this.boundary = makeBoundary(data.area.radius, data.hf);
     this.worldRoot.add(this.boundary, this.flag, this.beacon.group);
     // ombre delle nuvole su terreno, alberi, edifici, erba
+    const casters = new Set(['buildings', 'bridges', 'landmarks', 'climb-steps', 'vehicles', 'control', 'beacon']);
     this.worldRoot.traverse((o) => {
       const mats = (o as THREE.Mesh).material;
       if (!mats) return;
+      if ((o as THREE.Mesh).isMesh && o.name !== 'far-terrain') {
+        o.receiveShadow = true;
+        for (let a: THREE.Object3D | null = o; a && a !== this.worldRoot; a = a.parent) if (casters.has(a.name)) o.castShadow = true;
+      }
       for (const m of Array.isArray(mats) ? mats : [mats]) if (m instanceof THREE.MeshLambertMaterial) this.weather.shadeMaterial(m);
     });
     this.omap = new OrienteeringMap(data.grid, data.hf, data.half, data.area.radius, this.climbTrees, data.pois);
@@ -659,11 +723,13 @@ export class Game {
       // col binocolo gli alberi dettagliati arrivano più lontano
       this.vegetation?.updateLod(this.camera.position, Math.min(2.5, VFOV / this.camera.fov));
       waterTime.value = now / 1000;
+      windTime.value = now / 1000;
       this.updateWeather(now / 1000, dt);
       this.waypoints.update(this.camera.fov / VFOV);
       this.drawCompass();
     }
-    this.renderer.render(this.scene, this.camera);
+    this.pipeline.setAo(this.phase === 'ground' || (this.phase === 'paused' && this.pausedFrom === 'ground'));
+    this.pipeline.render(dt);
   }
 
   private updateFall(dt: number, inp: InputState): void {
