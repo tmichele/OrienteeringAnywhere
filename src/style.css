@@ -113,9 +113,15 @@ h2 {
   font-size: 0.9rem;
 }
 
-.lead strong {
+.lead strong,
+#start-mode-info strong {
   color: #c9d4da;
   font-weight: 600;
+}
+
+#start-mode-info {
+  margin: -4px 0 14px;
+  line-height: 1.4;
 }
 
 .muted {

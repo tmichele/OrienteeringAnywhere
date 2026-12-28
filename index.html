@@ -14,9 +14,8 @@
       <aside class="panel">
         <h1>Orienteering Anywhere</h1>
         <p class="lead">
-          Scegli un punto del Veneto e un raggio. Col paracadute, <strong>solo durante la caduta</strong> vedrai la
-          mappa dall'alto e la lanterna da raggiungere; col risveglio aprirai gli occhi già a terra, in un punto a caso,
-          senza sapere dove sei. A terra avrai la vista di una persona.
+          Scegli un punto del Veneto e un raggio: boschi, campi, corsi d'acqua, strade e case vengono ricostruiti dai
+          dati reali. Trova la lanterna con la carta da orienteering e la bussola, con gli occhi di una persona.
         </p>
         <label class="field">
           Raggio dell'area: <strong id="radius-label"></strong>
@@ -26,16 +25,17 @@
         <label class="field">
           Partenza:
           <select id="start-mode">
-            <option value="paracadute">col paracadute (facilitata: dall'alto vedi tutta l'area)</option>
-            <option value="risveglio">risveglio (apri gli occhi in un punto a caso, senza sapere dove)</option>
+            <option value="paracadute">col paracadute (facilitata)</option>
+            <option value="risveglio">risveglio (più difficile)</option>
           </select>
         </label>
+        <p id="start-mode-info" class="muted"></p>
         <label class="field">
           Grafica:
           <select id="quality">
-            <option value="alta">alta (ombre, occlusione, alberi dettagliati)</option>
-            <option value="media">media (ombre, senza occlusione)</option>
-            <option value="leggera">leggera (per telefoni e PC poco potenti)</option>
+            <option value="alta">alta (ombre e dettagli)</option>
+            <option value="media">media (ombre)</option>
+            <option value="leggera">leggera (senza ombre, per telefoni)</option>
           </select>
         </label>
         <button id="start" class="primary">Gioca!</button>

@@ -39,7 +39,18 @@ export class Menu {
     this.radiusInput.addEventListener('input', () => this.refresh());
     const mode = document.getElementById('start-mode') as HTMLSelectElement;
     mode.value = startMode();
-    mode.addEventListener('change', () => localStorage.setItem('oa-start', mode.value));
+    const modeInfo = document.getElementById('start-mode-info')!;
+    const describeMode = () => {
+      modeInfo.innerHTML =
+        mode.value === 'risveglio'
+          ? 'Apri gli occhi già a terra, in un punto a caso: la lanterna è segnata sulla carta, ma dove sei devi capirlo da te.'
+          : 'Durante la caduta vedi <strong>dall’alto</strong> tutta l’area e la lanterna: memorizzale, a terra non potrai più.';
+    };
+    describeMode();
+    mode.addEventListener('change', () => {
+      localStorage.setItem('oa-start', mode.value);
+      describeMode();
+    });
     // qualità grafica: si applica ricaricando la pagina (mantenendo l'area scelta)
     const quality = document.getElementById('quality') as HTMLSelectElement;
     quality.value = graphicsQuality();
