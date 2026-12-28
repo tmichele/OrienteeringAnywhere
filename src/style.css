@@ -758,6 +758,54 @@ dd {
   border: 2px solid rgba(255, 255, 255, 0.45);
 }
 
+/* pulsanti per muoversi (in basso a sinistra): si va dove si guarda */
+.touch-walk,
+.touch-run,
+.touch-jump {
+  position: absolute;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-walk {
+  left: 16px;
+  bottom: 20px;
+  width: 84px;
+  height: 84px;
+}
+
+.touch-run {
+  left: 112px;
+  bottom: 20px;
+  width: 84px;
+  height: 84px;
+  border-color: rgba(242, 106, 27, 0.8);
+}
+
+.touch-jump {
+  left: 122px;
+  bottom: 116px;
+  width: 64px;
+  height: 64px;
+  font-size: 13px;
+}
+
+.touch-walk.held,
+.touch-jump:active {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.touch-run.held {
+  background: rgba(242, 106, 27, 0.85);
+}
+
 /* mappa aperta su touch: i tocchi vanno alla mappa, restano solo i pulsanti */
 #touch.map-mode {
   pointer-events: none;

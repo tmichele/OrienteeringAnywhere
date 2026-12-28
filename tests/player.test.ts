@@ -34,6 +34,7 @@ const input = (p: Partial<InputState>): InputState => ({
   lookYaw: 0,
   lookPitch: 0,
   run: false,
+  jump: false,
   confirm: false,
   pause: false,
   gamepadName: null,
@@ -181,5 +182,61 @@ describe('stamina', () => {
     expect(dist(-0.2)).toBeGreaterThan(dist(0) * 1.1);
     expect(dist(0.2)).toBeLessThan(dist(0) * 0.7);
     expect(STAMINA_MAX).toBe(100);
+  });
+});
+
+describe('salto', () => {
+  // ruscello largo `w` metri da x = 10 a x = 10 + w, nord-sud; acqua (fiume) oltre x = 40
+  const brook = (w: number): Ground => ({
+    heightAt: () => 0,
+    coverAt: (x) => (x >= 40 ? Cover.WATER : x >= 10 && x < 10 + w ? Cover.STREAM : Cover.GRASS),
+    radius: 5000,
+  });
+  // giocatore rivolto a est (yaw = -π/2), a 4 m dalla riva
+  const run = (g: Ground, opts: { run: boolean; secs: number; jumpAt: number }) => {
+    const p = new Player(g);
+    p.placeAt(6, 0);
+    p.yaw = -Math.PI / 2;
+    let splashed = false;
+    const dt = 1 / 60;
+    for (let i = 0; i < opts.secs / dt; i++) {
+      const t = i * dt;
+      p.update(dt, input({ moveY: t < opts.jumpAt + 0.02 ? 1 : 0, run: opts.run, jump: Math.abs(t - opts.jumpAt) < dt / 2 }));
+      splashed ||= p.splashed;
+    }
+    return { p, splashed };
+  };
+
+  it('senza saltare il ruscello non si attraversa', () => {
+    const { p } = run(brook(2.5), { run: true, secs: 4, jumpAt: 99 });
+    expect(p.x).toBeLessThan(10);
+  });
+
+  it('con la rincorsa si salta un ruscello di 2,5 m', () => {
+    const { p, splashed } = run(brook(2.5), { run: true, secs: 3, jumpAt: 2 });
+    expect(splashed).toBe(false);
+    expect(p.x).toBeGreaterThan(12.5);
+    expect(p.airborne).toBe(false);
+  });
+
+  it('camminando si salta solo un fosso stretto; se troppo corto si torna sulla riva', () => {
+    expect(run(brook(1.2), { run: false, secs: 6, jumpAt: 4.5 }).p.x).toBeGreaterThan(11.2);
+    const wide = run(brook(2.5), { run: false, secs: 6, jumpAt: 4.5 });
+    expect(wide.splashed).toBe(true);
+    expect(wide.p.x).toBeLessThan(10);
+  });
+
+  it('i fiumi non si saltano, e saltare costa fiato', () => {
+    const g: Ground = { heightAt: () => 0, coverAt: (x) => (x >= 10 && x < 11 ? Cover.WATER : Cover.GRASS), radius: 5000 };
+    const { p } = run(g, { run: true, secs: 3, jumpAt: 1.5 });
+    expect(p.x).toBeLessThan(10);
+    const q = new Player(brook(1));
+    q.placeAt(0, 0);
+    q.update(1 / 60, input({ jump: true }));
+    expect(q.airborne).toBe(true);
+    expect(q.stamina).toBeLessThan(STAMINA_MAX);
+    for (let i = 0; i < 60; i++) q.update(1 / 60, input({}));
+    expect(q.airborne).toBe(false);
+    expect(q.y).toBeCloseTo(EYE_HEIGHT, 5);
   });
 });

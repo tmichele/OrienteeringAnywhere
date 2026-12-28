@@ -1,4 +1,4 @@
-import { COVER_INFO, type Cover } from '../data/landcover';
+import { COVER_INFO, Cover } from '../data/landcover';
 import type { InputState } from './input';
 
 export interface Ground {
@@ -17,6 +17,13 @@ export const PLAYER_RADIUS = 0.3;
 export const WALK_SPEED = 1.6; // m/s
 export const RUN_SPEED = 4.8; // m/s
 const MAX_PITCH = (85 * Math.PI) / 180;
+/** Salto: velocità verticale allo stacco (≈ 0,65 m di elevazione, 0,73 s in aria) e gravità. */
+export const JUMP_SPEED = 3.6;
+export const GRAVITY = 9.81;
+/** Stamina spesa per un salto. */
+export const JUMP_COST = 4;
+/** Velocità orizzontale minima in un salto in movimento: anche camminando ci si dà lo slancio. */
+const JUMP_MIN_PUSH = 2.6;
 
 /**
  * Fattore di velocità dovuto alla pendenza (grade = dislivello / distanza orizzontale, positivo in salita).
@@ -65,6 +72,18 @@ export class Player {
   /** Pendenza nella direzione di marcia, smussata. */
   private grade = 0;
   private breathPhase = 0;
+  /** In aria (salto): velocità verticale e orizzontale fissate allo stacco. */
+  airborne = false;
+  private vy = 0;
+  private airVX = 0;
+  private airVZ = 0;
+  private takeoffX = 0;
+  private takeoffZ = 0;
+  /** Direzione dell'ultimo passo, per lo slancio del salto. */
+  private lastDX = 0;
+  private lastDZ = 0;
+  /** true per un fotogramma dopo un salto finito in acqua (si torna sulla riva di partenza). */
+  splashed = false;
 
   constructor(private readonly ground: Ground) {}
 
@@ -81,6 +100,68 @@ export class Player {
   private passable(x: number, z: number): boolean {
     if (Math.hypot(x, z) > this.ground.radius) return false;
     return COVER_INFO[this.ground.coverAt(x, z)].speed > 0;
+  }
+
+  /** In volo si passa sopra fossi e ruscelli, non sopra fiumi, laghi ed edifici. */
+  private passableInAir(x: number, z: number): boolean {
+    return this.passable(x, z) || (Math.hypot(x, z) <= this.ground.radius && this.ground.coverAt(x, z) === Cover.STREAM);
+  }
+
+  /**
+   * Stacco da terra nella direzione dell'ultimo passo. moving: ci si stava muovendo (o si spinge contro
+   * la riva); running: si sta correndo. false se non si può saltare (già in aria, senza fiato).
+   */
+  private jump(moving: boolean, running: boolean): boolean {
+    if (this.airborne || this.exhausted) return false;
+    this.airborne = true;
+    this.vy = JUMP_SPEED;
+    // lo slancio: la velocità che si aveva (almeno una spinta minima se ci si muoveva)
+    // (fermi sulla riva ma spingendo avanti: lo slancio di chi arriva di corsa o camminando)
+    const push = moving ? Math.max(this.speed, running ? RUN_SPEED * 0.9 : JUMP_MIN_PUSH) : 0;
+    this.airVX = this.lastDX * push;
+    this.airVZ = this.lastDZ * push;
+    this.takeoffX = this.x;
+    this.takeoffZ = this.z;
+    this.spend(JUMP_COST);
+    return true;
+  }
+
+  /** Volo balistico: senza controllo della direzione, si atterra dove porta lo slancio. */
+  private fly(dt: number): void {
+    const g = this.ground;
+    let moved = 0;
+    if (this.airVX || this.airVZ) {
+      const [nx, nz] = this.collide(this.x + this.airVX * dt, this.z + this.airVZ * dt);
+      if (this.passableInAir(nx, nz)) {
+        moved = Math.hypot(nx - this.x, nz - this.z);
+        this.x = nx;
+        this.z = nz;
+      } else {
+        // contro un ostacolo (muro, sponda di un fiume): si ricade lì
+        this.airVX = this.airVZ = 0;
+      }
+    }
+    this.distance += moved;
+    this.speed = dt > 0 ? moved / dt : 0;
+    this.vy -= GRAVITY * dt;
+    this.y += this.vy * dt;
+    const eye = g.heightAt(this.x, this.z) + EYE_HEIGHT;
+    if (this.y <= eye) {
+      this.y = eye;
+      // in salita il terreno "raggiunge" i piedi: si atterra solo scendendo
+      if (this.vy <= 0) {
+        this.airborne = false;
+        this.vy = 0;
+        this.bob = -0.08; // piccolo affondo all'atterraggio
+        if (!this.passable(this.x, this.z)) {
+          // salto troppo corto: piedi in acqua, si torna sulla riva da cui si è partiti
+          this.x = this.takeoffX;
+          this.z = this.takeoffZ;
+          this.y = g.heightAt(this.x, this.z) + EYE_HEIGHT;
+          this.splashed = true;
+        }
+      }
+    }
   }
 
   /** Spinge la posizione fuori dai tronchi. */
@@ -132,6 +213,11 @@ export class Player {
 
   update(dt: number, inp: InputState): void {
     this.look(inp);
+    this.splashed = false;
+    if (this.airborne) {
+      this.fly(dt);
+      return;
+    }
 
     const fx = -Math.sin(this.yaw);
     const fz = -Math.cos(this.yaw);
@@ -169,6 +255,14 @@ export class Player {
           break;
         }
       }
+      // direzione voluta (anche se bloccati sulla riva: è da lì che si salta il fosso)
+      this.lastDX = dx;
+      this.lastDZ = dz;
+    }
+    // si salta con lo slancio anche se il dito è appena passato da «Corri» a «Salta»
+    if (inp.jump && this.jump(amount > 0.01 || this.speed > 0.3, running)) {
+      this.distance += moved;
+      return;
     }
     this.speed = dt > 0 ? moved / dt : 0;
     this.distance += moved;

@@ -18,6 +18,7 @@ const input = (p: Partial<InputState>): InputState => ({
   lookYaw: 0,
   lookPitch: 0,
   run: false,
+  jump: false,
   confirm: false,
   pause: false,
   gamepadName: null,

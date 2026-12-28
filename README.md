@@ -97,6 +97,7 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Muoversi | levetta sinistra | W A S D / frecce |
 | Guardarsi intorno | levetta destra | mouse (clic per catturarlo) |
 | Correre | A o grilletto destro | Shift |
+| Saltare (fossi e ruscelli) | B | Spazio |
 | Mappa | Y o Back | M o Tab |
 | Arrampicarsi / entrare / uscire / salire e scendere da bici e monopattino | X | E |
 | Binocolo | LB (tenuto) | tasto destro del mouse (tenuto) o B |
@@ -104,6 +105,15 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Lente sulla mappa: muovere / zoom | levetta destra / croce su-giù | mouse / rotella o + − |
 | Dentro un edificio: piano su/giù, finestra | levetta sinistra | frecce / W A S D |
 | Pausa | Start | Esc o P |
+
+Su telefono e tablet: in basso a sinistra i pulsanti **Cammina** e **Corri** (tenuti premuti, si va dove si
+guarda) e **Salta**; trascinando il dito sul resto dello schermo ci si guarda intorno (durante la caduta si
+guida il paracadute, dentro un edificio si cambia piano e finestra). In alto a sinistra pausa, mappa,
+binocolo e segnaposto.
+
+**Salto:** fossi e ruscelli (non fiumi e canali) si possono saltare. Prendendo la rincorsa si superano circa
+3,5 m, camminando meno di 2 m (solo i fossi stretti); se il salto è troppo corto si finisce coi piedi in
+acqua e si torna sulla riva di partenza. Ogni salto costa un po' di fiato.
 
 Si può aprire direttamente un'area con un link: `?lat=45.315&lon=11.69&r=800`.
 

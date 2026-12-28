@@ -255,6 +255,8 @@ export class Game {
         },
         vehicles: () => this.vehicles.map((v) => [v.x, v.z, v.yaw, v.kind]),
         pos: () => (this.player ? [this.player.x, this.player.z, this.player.yaw, this.player.y] : null),
+        cover: (x: number, z: number) => this.world?.grid.at(x, z),
+        airborne: () => this.player?.airborne ?? false,
         height: (x: number, z: number) => (this.world ? [this.world.hf.heightAt(x, z), this.world.bridges.deckAt(x, z)] : null),
         decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
         pois: () => this.pois.map((q) => ({ kind: q.p.kind, x: q.p.x, z: q.p.z, height: q.top - q.base, label: q.p.label })),
@@ -763,8 +765,9 @@ export class Game {
 
     // il paracadute si può guidare un po'
     const steerSpeed = R / 60;
-    this.steer.x += inp.moveX * steerSpeed * dt;
-    this.steer.y -= inp.moveY * steerSpeed * dt;
+    // levetta sinistra, o su touch la levetta della visuale
+    this.steer.x += (inp.moveX || inp.stickRX) * steerSpeed * dt;
+    this.steer.y -= (inp.moveY || -inp.stickRY) * steerSpeed * dt;
     const [lx, lz] = this.placement!.landing;
     let ex = lx + this.steer.x;
     let ez = lz + this.steer.y;
@@ -908,8 +911,13 @@ export class Game {
 
     if (m.kind === 'walk') {
       // leggendo la mappa si cammina soltanto
-      p.update(dt, this.mapOpen ? { ...inp, run: false } : inp);
+      p.update(dt, this.mapOpen ? { ...inp, run: false, jump: false } : inp);
       cam.position.set(p.x, p.y + p.bob, p.z);
+      if (p.splashed) this.flash('Splash! Salto troppo corto: torni sulla riva');
+      if (p.airborne) {
+        this.prompt('', null);
+        return;
+      }
       const veh = this.nearestVehicle(p.x, p.z);
       const tree = veh ? null : nearestClimbable(this.climbTrees, p.x, p.z);
       const bld = veh || tree ? null : nearestEnterable(this.enterable, p.x, p.z);
@@ -985,20 +993,23 @@ export class Game {
       cam.position.set(p.x, p.y, p.z);
       return;
     }
-    const ax = Math.abs(inp.moveX);
-    const ay = Math.abs(inp.moveY);
+    // levetta sinistra / frecce, o su touch la levetta della visuale
+    const mx = inp.moveX || inp.stickRX;
+    const my = inp.moveY || -inp.stickRY;
+    const ax = Math.abs(mx);
+    const ay = Math.abs(my);
     if (ax < 0.3 && ay < 0.3) m.armed = true;
     else if (m.armed && (ax > 0.6 || ay > 0.6)) {
       m.armed = false;
       if (ay >= ax) {
-        const up = inp.moveY > 0;
+        const up = my > 0;
         if (up && m.floor < b.floors - 1 && !p.exhausted) {
           m.floor++;
           p.spend(STAIRS_COST);
         } else if (!up && m.floor > 0) m.floor--;
       } else {
         const n = b.windows.length;
-        m.win = (m.win + (inp.moveX > 0 ? 1 : n - 1)) % n;
+        m.win = (m.win + (mx > 0 ? 1 : n - 1)) % n;
         this.faceWindow();
       }
     }
@@ -1007,7 +1018,7 @@ export class Game {
     this.room.position.set(w.x - w.nx * 0.08, m.y, w.z - w.nz * 0.08);
     this.room.rotation.set(0, Math.atan2(-w.nx, -w.nz), 0);
     cam.position.set(w.x - w.nx * 1.75, m.y + 1.6, w.z - w.nz * 1.75);
-    const keys = this.input.touch.enabled ? 'levetta sinistra' : '↑↓ / ←→';
+    const keys = this.input.touch.enabled ? 'trascina il dito ↑↓ / ←→' : '↑↓ / ←→';
     this.prompt(
       `${floorName(m.floor)} (${b.floors} piani) · finestra verso ${w.dir}\n${keys}: cambia piano / finestra · E / X: esci`,
       'Esci',

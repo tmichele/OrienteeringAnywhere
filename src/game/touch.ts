@@ -1,13 +1,13 @@
 /**
- * Joypad virtuali sullo schermo per i dispositivi touch.
+ * Comandi sullo schermo per i dispositivi touch.
  *
- * Metà sinistra dello schermo: levetta di movimento (spinta fino in fondo = corsa).
- * Metà destra: levetta della visuale. Le levette sono "mobili": la base si sposta dove appoggi il dito.
- * In alto a sinistra i pulsanti di pausa e della mappa.
+ * In basso a sinistra i pulsanti «Cammina» e «Corri» (tenuti premuti: si va dove si guarda) e «Salta».
+ * Il resto dello schermo è la levetta della visuale, "mobile": la base si sposta dove appoggi il dito
+ * (durante la caduta guida il paracadute, dentro un edificio cambia piano e finestra).
+ * In alto a sinistra i pulsanti di pausa, mappa, binocolo e segnaposto.
  */
 
 const RADIUS = 60; // px: escursione massima della manopola
-const RUN_THRESHOLD = 0.9;
 
 export interface StickState {
   x: number; // destra positiva, in [-1, 1]
@@ -78,13 +78,11 @@ class Stick {
     const v = stickFromDrag(x - this.ox, y - this.oy);
     this.value = v;
     this.knob.style.transform = `translate(calc(-50% + ${v.x * RADIUS}px), calc(-50% + ${v.y * RADIUS}px))`;
-    this.el.classList.toggle('full', Math.hypot(v.x, v.y) >= RUN_THRESHOLD);
   }
 
   end(): void {
     this.pointer = null;
     this.value = { x: 0, y: 0 };
-    this.el.classList.remove('full');
     this.rest();
   }
 
@@ -93,10 +91,48 @@ class Stick {
   }
 }
 
+/** Pulsante da tenere premuto (vale finché il dito resta sopra). */
+class HoldButton {
+  readonly el: HTMLButtonElement;
+  private pointers = new Set<number>();
+
+  constructor(parent: HTMLElement, cls: string, label: string) {
+    this.el = document.createElement('button');
+    this.el.className = cls;
+    this.el.textContent = label;
+    this.el.setAttribute('aria-label', label);
+    this.el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.pointers.add(e.pointerId);
+      this.el.classList.add('held');
+    });
+    const up = (e: PointerEvent) => {
+      this.pointers.delete(e.pointerId);
+      if (!this.pointers.size) this.el.classList.remove('held');
+    };
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.el.addEventListener(ev, up);
+    this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+    parent.appendChild(this.el);
+  }
+
+  get held(): boolean {
+    return this.pointers.size > 0;
+  }
+
+  release(): void {
+    this.pointers.clear();
+    this.el.classList.remove('held');
+  }
+}
+
 export class TouchControls {
   readonly root: HTMLDivElement;
-  private left: Stick;
   private right: Stick;
+  private walkBtn: HoldButton;
+  private runBtn: HoldButton;
+  private jumpBtn: HTMLButtonElement;
+  private jumpEdge = false;
   private pauseEdge = false;
   private mapEdge = false;
   private mapBtn: HTMLButtonElement;
@@ -118,8 +154,19 @@ export class TouchControls {
     this.root.id = 'touch';
     this.root.className = 'hidden';
     document.body.appendChild(this.root);
-    this.left = new Stick(this.root, 'left', 'muovi');
     this.right = new Stick(this.root, 'right', 'guarda');
+    this.walkBtn = new HoldButton(this.root, 'touch-walk', 'Cammina');
+    this.runBtn = new HoldButton(this.root, 'touch-run', 'Corri');
+    this.jumpBtn = document.createElement('button');
+    this.jumpBtn.className = 'touch-jump';
+    this.jumpBtn.textContent = 'Salta';
+    this.jumpBtn.setAttribute('aria-label', 'Salta');
+    this.jumpBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.jumpEdge = true;
+    });
+    this.root.appendChild(this.jumpBtn);
     const pause = document.createElement('button');
     pause.className = 'touch-pause';
     pause.setAttribute('aria-label', 'Pausa');
@@ -164,38 +211,37 @@ export class TouchControls {
     });
     this.root.appendChild(this.actionBtn);
 
+    // tocco in un punto libero dello schermo: levetta della visuale
     this.root.addEventListener('pointerdown', (e) => {
-      const stick = e.clientX < window.innerWidth / 2 ? this.left : this.right;
-      if (!stick.free) return;
+      if (!this.right.free) return;
       e.preventDefault();
       this.root.setPointerCapture?.(e.pointerId);
-      stick.start(e.pointerId, e.clientX, e.clientY);
+      this.right.start(e.pointerId, e.clientX, e.clientY);
     });
     this.root.addEventListener('pointermove', (e) => {
-      for (const s of [this.left, this.right]) if (s.owns(e.pointerId)) s.move(e.clientX, e.clientY);
+      if (this.right.owns(e.pointerId)) this.right.move(e.clientX, e.clientY);
     });
     const end = (e: PointerEvent) => {
-      for (const s of [this.left, this.right]) if (s.owns(e.pointerId)) s.end();
+      if (this.right.owns(e.pointerId)) this.right.end();
     };
     this.root.addEventListener('pointerup', end);
     this.root.addEventListener('pointercancel', end);
-    window.addEventListener('resize', () => {
-      this.left.relayout();
-      this.right.relayout();
-    });
+    window.addEventListener('resize', () => this.right.relayout());
   }
 
   setVisible(v: boolean): void {
     const show = v && this.enabled;
     this.root.classList.toggle('hidden', !show);
     if (!show) {
-      this.left.end();
       this.right.end();
+      this.walkBtn.release();
+      this.runBtn.release();
     }
   }
 
+  /** Avanti (y negativa, come i joypad) finché si tiene premuto «Cammina» o «Corri». */
   get move(): StickState {
-    return this.left.value;
+    return { x: 0, y: this.walkBtn.held || this.runBtn.held ? -1 : 0 };
   }
 
   get look(): StickState {
@@ -203,15 +249,25 @@ export class TouchControls {
   }
 
   get run(): boolean {
-    const v = this.left.value;
-    return Math.hypot(v.x, v.y) >= RUN_THRESHOLD;
+    return this.runBtn.held;
   }
 
-  /** Il pulsante della mappa serve solo a terra. */
+  takeJump(): boolean {
+    const j = this.jumpEdge;
+    this.jumpEdge = false;
+    return j;
+  }
+
+  /** Mappa, binocolo, segnaposto e i pulsanti per muoversi servono solo a terra. */
   setMapButton(v: boolean): void {
     this.mapBtn.classList.toggle('hidden', !v);
     this.binoBtn.classList.toggle('hidden', !v);
     this.markBtn.classList.toggle('hidden', !v);
+    for (const b of [this.walkBtn.el, this.runBtn.el, this.jumpBtn]) b.classList.toggle('hidden', !v);
+    if (!v) {
+      this.walkBtn.release();
+      this.runBtn.release();
+    }
   }
 
   /**
@@ -220,10 +276,7 @@ export class TouchControls {
    */
   setMapMode(on: boolean): void {
     this.root.classList.toggle('map-mode', on);
-    if (on) {
-      this.left.end();
-      this.right.end();
-    }
+    if (on) this.right.end();
   }
 
   takeMark(): boolean {
