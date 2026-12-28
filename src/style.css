@@ -961,3 +961,40 @@ body.touch-ui #prompt {
   z-index: 2;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
+
+/* mappa: istruzioni per tastiera/joypad o per touch; legenda compatta sugli schermi bassi */
+.omap-hint .hint-touch,
+body.touch-ui .omap-hint .hint-keys {
+  display: none;
+}
+
+body.touch-ui .omap-hint .hint-touch {
+  display: inline;
+}
+
+.omap-side {
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+@media (max-height: 820px) {
+  .omap-legend {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .omap-hint {
+    font-size: 11px;
+    margin-top: 6px;
+  }
+}
+
+@media (max-aspect-ratio: 5/4) {
+  .omap-side {
+    max-height: none;
+  }
+
+  .omap-sheet {
+    overflow-y: auto;
+  }
+}
