@@ -87,7 +87,7 @@ aggiunge antialiasing SMAA, mappatura dei toni e una lieve vignettatura. Il ciel
 zenit alla foschia dell'orizzonte. Da vicino il suolo ha la sua grana (fili d'erba, foglie secche, ghiaia,
 asfalto, zolle), i prati sono pieni di ciuffi d'erba del colore del terreno con fiori sparsi, nei boschi ci
 sono felci, sassi e tronchi caduti. Nel menu si sceglie la qualità: **alta**, **media** (senza occlusione)
-o **leggera** (senza ombre, per telefoni e PC poco potenti; è quella di base su telefoni e tablet).
+o **leggera** (ombre solo nei dintorni, per telefoni e PC poco potenti; è quella di base su telefoni e tablet).
 
 **Modalità di partenza** (si sceglie nel menu):
 

@@ -106,7 +106,8 @@ export function startMode(): StartMode {
 }
 const LOW_END = QUALITY !== 'alta';
 /** Mezzo lato (m) dell'area attorno al giocatore in cui il sole proietta ombre. */
-const SHADOW_HALF = LOW_END ? 45 : 70;
+// su «leggera» le ombre coprono solo i dintorni (dove si notano) e si aggiornano a fotogrammi alterni
+const SHADOW_HALF = QUALITY === 'leggera' ? 32 : LOW_END ? 45 : 70;
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -191,7 +192,8 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, navigator.maxTouchPoints > 0 ? 1.5 : 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // ombre del sole attorno al giocatore (alberi, case, ponti, monumenti)
-    this.renderer.shadowMap.enabled = QUALITY !== 'leggera';
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = QUALITY !== 'leggera';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.input = new Input(canvas);
     this.pipeline = new Pipeline(this.renderer, this.scene, this.camera, LOW_END);
@@ -258,6 +260,8 @@ export class Game {
         pos: () => (this.player ? [this.player.x, this.player.z, this.player.yaw, this.player.y] : null),
         cover: (x: number, z: number) => this.world?.grid.at(x, z),
         airborne: () => this.player?.airborne ?? false,
+        light: () => ({ shade: this.weather.shade, sun: this.sunLight.intensity, weather: this.weather.preset.name, shadows: this.renderer.shadowMap.enabled }),
+        sunShadow: (on: boolean) => (this.sunLight.castShadow = on),
         height: (x: number, z: number) => (this.world ? [this.world.hf.heightAt(x, z), this.world.bridges.deckAt(x, z)] : null),
         decks: () => this.world?.bridges.decks.map((d) => ({ pts: d.pts, h0: d.h0, h1: d.h1, arch: d.arch, w: d.width })),
         pois: () => this.pois.map((q) => ({ kind: q.p.kind, x: q.p.x, z: q.p.z, height: q.top - q.base, label: q.p.label })),
@@ -759,8 +763,11 @@ export class Game {
       this.drawCompass();
     }
     this.pipeline.setAo(this.phase === 'ground' || (this.phase === 'paused' && this.pausedFrom === 'ground'));
+    if (QUALITY === 'leggera') this.renderer.shadowMap.needsUpdate = (this.frameNo = (this.frameNo + 1) % 2) === 0;
     this.pipeline.render(dt);
   }
+
+  private frameNo = 0;
 
   private updateFall(dt: number, inp: InputState): void {
     const data = this.world!;
