@@ -108,6 +108,14 @@ h2 {
 
 .lead {
   line-height: 1.45;
+  /* descrizione sbiadita: in primo piano restano i comandi per partire */
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.lead strong {
+  color: #c9d4da;
+  font-weight: 600;
 }
 
 .muted {
