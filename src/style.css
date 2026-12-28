@@ -432,20 +432,53 @@ details summary {
   position: relative;
 }
 
-#omap-lens {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 220px;
-  height: 220px;
-  pointer-events: none;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
-}
-
-#omap-canvas {
+/* vista ingrandita a schermo intero (a zoom 1 è trasparente sopra il foglio) */
+#omap-view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: auto;
   cursor: crosshair;
   touch-action: none;
+}
+
+#omap.zoomed #omap-view {
+  cursor: grab;
+}
+
+#omap.zoomed #omap-view:active {
+  cursor: grabbing;
+}
+
+.omap-zoom {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.omap-zoom button {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #222;
+  background: rgba(251, 250, 245, 0.92);
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+#omap-canvas {
+  pointer-events: none;
   display: block;
   width: min(calc(100vh - 110px), calc(100vw - 230px));
   height: auto;

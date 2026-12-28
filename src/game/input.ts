@@ -4,8 +4,8 @@ import { TouchControls } from './touch';
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
- * A / grilletto destro = correre, B = saltare, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, RB = segnaposto, croce su/giù = zoom della lente, Start = pausa, A = conferma nei menu.
- * Tastiera: WASD o frecce, Shift = correre, Spazio = saltare, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, Q = segnaposto, + / - = zoom della lente, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * A / grilletto destro = correre, B = saltare, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, RB = segnaposto, croce su/giù = zoom della mappa, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, Spazio = saltare, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, Q = segnaposto, + / - = zoom della mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
  * Touch: pulsanti Cammina / Corri / Salta e levetta della visuale sullo schermo (vedi touch.ts).
  */
 export interface InputState {
@@ -23,10 +23,10 @@ export interface InputState {
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
   bino: boolean; // in questo fotogramma il binocolo va alzato o abbassato
   mark: boolean; // premuto in questo fotogramma: segnaposto (nel mondo o sulla mappa)
-  /** Zoom della lente sulla mappa: +1, -1 o 0 (premuto in questo fotogramma). */
+  /** Zoom della mappa: +1, -1 o 0 (premuto in questo fotogramma). */
   zoom: number;
   /**
-   * Levetta destra del joypad, o quella della visuale su touch (sposta la lente con la mappa aperta;
+   * Levetta destra del joypad, o quella della visuale su touch (sposta la carta ingrandita con la mappa aperta;
    * su touch guida anche il paracadute e cambia piano e finestra negli edifici).
    */
   stickRX: number;

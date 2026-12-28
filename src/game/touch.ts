@@ -271,7 +271,7 @@ export class TouchControls {
   }
 
   /**
-   * Mappa aperta: le levette si fermano e i tocchi passano alla mappa (lente e segnaposto);
+   * Mappa aperta: le levette si fermano e i tocchi passano alla mappa (zoom, spostamento e segnaposto);
    * restano attivi solo i pulsanti.
    */
   setMapMode(on: boolean): void {

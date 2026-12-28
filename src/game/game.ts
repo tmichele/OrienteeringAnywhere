@@ -729,8 +729,8 @@ export class Game {
     else if (inp.map && this.phase === 'ground') this.setMapOpen(!this.mapOpen);
     if (inp.bino && this.phase === 'ground') this.setBino(!this.bino);
     if (this.phase === 'ground' && this.mapOpen) {
-      // mappa aperta: levetta destra = lente, croce = zoom, Segna = segnaposto sulla mappa
-      this.mapView.moveLens(inp.stickRX * dt * 0.35, inp.stickRY * dt * 0.35);
+      // mappa aperta: levetta destra = sposta la carta (o il mirino), croce = zoom, Segna = segnaposto sul mirino
+      this.mapView.stick(inp.stickRX, inp.stickRY, dt);
       if (inp.zoom) this.mapView.changeZoom(inp.zoom);
       if (inp.mark) {
         const pin = this.mapView.pinAtLens();

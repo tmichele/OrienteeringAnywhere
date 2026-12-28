@@ -39,10 +39,12 @@ affacciarsi alle finestre di ogni lato per capire dove ci si trova. Arrampicarsi
 riconoscere da lontano case, radure e colline da confrontare con la mappa. Mentre lo si usa si sta fermi;
 funziona anche dalla cima degli alberi e dalle finestre.
 
-**Segnaposto e lente:** punta col mirino una casa o un albero (anche col binocolo, dalla cima di un albero
+**Segnaposto e zoom della mappa:** punta col mirino una casa o un albero (anche col binocolo, dalla cima di un albero
 o da una finestra) e premi Q / RB / «Segna»: sopra compare un palo con bandierina e un numero visibile da
-lontano; per toglierlo ripeti sullo stesso oggetto o punta direttamente il palo o il numero. Sulla mappa una
-lente d'ingrandimento (2–6×) segue mouse, dito o levetta destra; con un clic o un tocco su una casa o su un
+lontano; per toglierlo ripeti sullo stesso oggetto o punta direttamente il palo o il numero. La mappa si
+apre come un foglio con la legenda; ingrandendola (rotella, pizzico con due dita, pulsanti + e −, tasti + / −
+o croce del joypad, fino a 6×) la carta si avvicina agli occhi fino a riempire lo schermo, come quando la
+si guarda da vicino, e la si sposta trascinandola o con la levetta destra. Con un clic o un tocco su una casa o su un
 albero scalabile (i cerchi verdi) metti un segnaposto con una lettera, e cliccando di nuovo la casa o il
 segnaposto stesso lo togli. I segnaposto della mappa e quelli del mondo sono indipendenti: la
 mappa continua a non mostrare dove sei.
@@ -101,8 +103,8 @@ reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 | Mappa | Y o Back | M o Tab |
 | Arrampicarsi / entrare / uscire / salire e scendere da bici e monopattino | X | E |
 | Binocolo | LB (tenuto) | tasto destro del mouse (tenuto) o B |
-| Segnaposto (casa o albero nel mirino; sulla mappa: al centro della lente) | RB | Q |
-| Lente sulla mappa: muovere / zoom | levetta destra / croce su-giù | mouse / rotella o + − |
+| Segnaposto (casa o albero nel mirino; sulla mappa: sotto il mirino, o clic/tocco) | RB | Q |
+| Mappa: zoom / spostarsi | croce su-giù / levetta destra | rotella o + − / trascinare |
 | Dentro un edificio: piano su/giù, finestra | levetta sinistra | frecce / W A S D |
 | Pausa | Start | Esc o P |
 

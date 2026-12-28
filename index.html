@@ -58,7 +58,7 @@
           <p class="muted">A terra puoi consultare la mappa da orienteering con la lanterna cerchiata in viola, ma la tua posizione non è segnata: usa bussola e terreno. Con la mappa aperta si cammina soltanto.</p>
           <p class="muted">Alcuni alberi grandi, riconoscibili dai grossi rami aperti (o, se conifere, dal tronco nudo con rami secchi), hanno dei pioli sul tronco: ci si può arrampicare per guardare sopra il bosco. Negli edifici di due o più piani si può entrare, salire ai piani alti e affacciarsi alle finestre sui vari lati (levetta, frecce o trascinando il dito: su/giù cambiano piano, destra/sinistra cambiano finestra). Salire costa fiato.</p>
           <p class="muted">Il binocolo ingrandisce 8 volte e indica il rilevamento in gradi di ciò che stai guardando; mentre lo usi stai fermo.</p>
-          <p class="muted">Segnaposto: punta col mirino una casa o un albero (anche col binocolo) e premi Q / RB / «Segna»: ci compare sopra una bandierina numerata visibile da lontano. Per toglierla ripeti sullo stesso oggetto o punta il palo. Sulla mappa, con la lente, puoi mettere segnaposto con le lettere sulle case e sugli alberi scalabili (cerchi verdi); per toglierli clicca di nuovo la casa o il segnaposto.</p>
+          <p class="muted">Segnaposto: punta col mirino una casa o un albero (anche col binocolo) e premi Q / RB / «Segna»: ci compare sopra una bandierina numerata visibile da lontano. Per toglierla ripeti sullo stesso oggetto o punta il palo. Sulla mappa puoi ingrandire (rotella, pizzico, pulsanti + e −) fino a vedere la carta a schermo intero, spostarla trascinandola, e mettere segnaposto con le lettere sulle case e sugli alberi scalabili (cerchi verdi); per toglierli clicca di nuovo la casa o il segnaposto.</p>
           <p class="muted">Chiese, campanili, capitelli, torri e antenne sono riconoscibili da lontano: puntandoli col mirino (o col binocolo) ne compare il nome, e sulla mappa hanno il loro simbolo.</p>
           <p class="muted">Sulle strade trovi bici e monopattini liberi (E / X / «Sali»): si va solo su strada, non su sentieri o prati. La bici in salita stanca, il monopattino è elettrico.</p>
           <p class="muted">Il meteo cambia a ogni partita: le nuvole passano col vento, il sole va e viene e le loro ombre scorrono sul paesaggio.</p>
@@ -107,7 +107,6 @@
       <div class="omap-sheet">
         <div class="omap-mapbox">
           <canvas id="omap-canvas"></canvas>
-          <canvas id="omap-lens"></canvas>
         </div>
         <div class="omap-side">
         <ul class="omap-legend">
@@ -131,8 +130,13 @@
           <li><i class="tree"></i>albero scalabile</li>
           <li><i class="pin"></i>tuo segnaposto</li>
         </ul>
-        <p class="omap-hint">Nord in alto. La tua posizione non è segnata.<br />Lente: mouse, dito o levetta destra; zoom con rotella, + / − o croce.<br />Segnaposto: clic, tocco, Q o RB su una casa o un albero (di nuovo per toglierlo).<br />M / Y per chiudere.</p>
+        <p class="omap-hint">Nord in alto. La tua posizione non è segnata.<br />Zoom (avvicina la carta agli occhi): rotella, pizzico, + / −, croce del joypad; poi trascina o usa la levetta destra per spostarti.<br />Segnaposto: clic, tocco, Q o RB su una casa o un albero (di nuovo per toglierlo).<br />M / Y per chiudere.</p>
         </div>
+      </div>
+      <canvas id="omap-view"></canvas>
+      <div class="omap-zoom">
+        <button id="omap-zoom-in" aria-label="Ingrandisci">+</button>
+        <button id="omap-zoom-out" aria-label="Riduci">−</button>
       </div>
     </div>
 
