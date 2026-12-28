@@ -60,7 +60,10 @@ describe('edifici', () => {
     expect(buildingInfo({ building: 'yes', 'building:levels': '5' }).style).toBe('block');
     expect(buildingInfo({ building: 'church' }).style).toBe('church');
     const h = buildingInfo({ building: 'house', 'building:levels': '2', 'building:colour': '#ffcc00', 'roof:shape': 'hipped' });
-    expect(h).toMatchObject({ style: 'house', eave: 6.4, wallColor: '#ffcc00', roofShape: 'hipped' });
+    expect(h).toMatchObject({ style: 'house', eave: 6.4, wallColor: '#ffcc00', roofShape: 'hipped', type: 'house' });
+    expect(buildingInfo({ building: 'barn', 'building:material': 'brick', 'roof:material': 'roof_tiles' })).toMatchObject({
+      style: 'shed', eave: 6.2, type: 'barn', material: 'brick', roofMaterial: 'roof_tiles',
+    });
   });
 
   it('anello pulito, area e rettangolo orientato', () => {

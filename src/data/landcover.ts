@@ -193,6 +193,12 @@ export interface BuildingInfo {
   roofColor?: string;
   /** Forma del tetto da OSM (roof:shape), se indicata. */
   roofShape?: string;
+  /** Tipo OSM (building=…: house, barn, garage…), per scegliere l'aspetto. */
+  type?: string;
+  /** Materiale dei muri (building:material: brick, stone, wood, metal, concrete…). */
+  material?: string;
+  /** Materiale del tetto (roof:material: roof_tiles, metal, concrete…). */
+  roofMaterial?: string;
   /** Nome (chiese). */
   name?: string;
   /** Torre o campanile con un modello proprio (vedi landmarks): niente edificio generico. */

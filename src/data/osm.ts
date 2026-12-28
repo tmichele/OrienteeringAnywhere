@@ -136,6 +136,7 @@ export function joinRings(parts: LL[][]): LL[][] {
 const INDUSTRIAL = new Set(['industrial', 'warehouse', 'commercial', 'retail', 'factory', 'manufacture', 'hangar', 'supermarket']);
 const SHED = new Set(['shed', 'garage', 'garages', 'hut', 'cabin', 'roof', 'carport', 'barn', 'farm_auxiliary', 'greenhouse', 'stable', 'service', 'kiosk', 'sty', 'cowshed']);
 const CHURCH = new Set(['church', 'chapel', 'cathedral', 'religious']);
+const BARN = new Set(['barn', 'farm_auxiliary', 'stable', 'cowshed']);
 const BLOCK = new Set(['apartments', 'office', 'school', 'hospital', 'hotel', 'public', 'civic', 'university', 'government', 'college']);
 
 /** Tipo, altezza e colori di un edificio dai tag OSM. */
@@ -149,7 +150,8 @@ export function buildingInfo(t: Tags): BuildingInfo {
   else if (CHURCH.has(b) || t.amenity === 'place_of_worship') style = 'church';
   else if (BLOCK.has(b) || (isFinite(levels) && levels >= 4)) style = 'block';
   const defaults: Record<BuildingStyle, number> = { house: 6.2, block: 12.5, industrial: 8, shed: 3, church: 13 };
-  let eave = defaults[style];
+  // fienili e stalle sono alti (il fieno si ammassava sotto il tetto)
+  let eave = BARN.has(b) ? 6.2 : defaults[style];
   if (isFinite(levels) && levels > 0) eave = levels * 3 + 0.4;
   else if (isFinite(height) && height > 0) eave = height * (t['roof:shape'] && t['roof:shape'] !== 'flat' ? 0.8 : 1);
   return {
@@ -158,6 +160,9 @@ export function buildingInfo(t: Tags): BuildingInfo {
     wallColor: t['building:colour'],
     roofColor: t['roof:colour'],
     roofShape: t['roof:shape'],
+    type: b,
+    material: t['building:material'],
+    roofMaterial: t['roof:material'],
     name: t.name,
     landmark: isTowerBuilding(t) || undefined,
   };

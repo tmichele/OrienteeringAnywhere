@@ -1,0 +1,14 @@
+
+  VITE v8.4.4  ready in 207 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+3:04:39 PM [vite] (client) page reload src/data/landcover.ts
+3:04:39 PM [vite] (client) page reload src/data/osm.ts
+3:07:08 PM [vite] (client) page reload src/world/facades.ts
+3:08:24 PM [vite] (client) page reload src/world/facades.ts
+3:08:41 PM [vite] (client) page reload src/world/buildings.ts
+3:10:17 PM [vite] (client) page reload src/world/buildings.ts
+3:14:30 PM [vite] (client) page reload src/world/buildings.ts
+3:14:30 PM [vite] (client) page reload src/game/game.ts
+3:14:35 PM [vite] (client) page reload src/game/game.ts

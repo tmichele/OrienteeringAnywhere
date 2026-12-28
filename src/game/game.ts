@@ -201,7 +201,8 @@ export class Game {
     if (QUALITY === 'leggera') this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     this.scene.background = this.sky;
     this.scene.fog = new THREE.Fog(this.sky, HAZE_NEAR, HAZE_FAR);
-    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x66704a, 1.45);
+    // luce riflessa dal suolo: calda e poco satura (sottogronda, balconi e chiome non diventano verde oliva)
+    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x7a7560, 1.45);
     const sun = new THREE.DirectionalLight(0xfff1dc, SUN_INTENSITY);
     sun.position.set(-0.6, 1, 0.45);
     this.sunDir.copy(sun.position).normalize();

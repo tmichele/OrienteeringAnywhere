@@ -89,6 +89,13 @@ asfalto, zolle), i prati sono pieni di ciuffi d'erba del colore del terreno con 
 sono felci, sassi e tronchi caduti. Nel menu si sceglie la qualità: **alta**, **media** (senza occlusione)
 o **leggera** (ombre solo nei dintorni, per telefoni e PC poco potenti; è quella di base su telefoni e tablet).
 
+**Edifici:** l'aspetto viene dai tag OSM (tipo di edificio, piani, materiale dei muri e del tetto, colori,
+forma del tetto) e, dove mancano, dalle case tipiche del Veneto. Case intonacate con scuri verdi o di legno
+o con gli avvolgibili, zoccolo alla base, linda larga con il cornicione, coppi con i colmi e comignoli col
+cappello, poggiolo con la ringhiera sopra l'ingresso; palazzine con i balconi; case di mattoni o di pietra;
+barchesse e fienili con gli archi; capannoni in pannelli di cemento o in lamiera; chiese con il portale.
+Ogni muro ha un numero intero di finestre (nessuna resta tagliata negli spigoli) e la porta sta tra due finestre.
+
 **Modalità di partenza** (si sceglie nel menu):
 
 - **col paracadute** (facilitata): durante la discesa si vede dall'alto tutta l'area con la lanterna, e si
