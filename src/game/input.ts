@@ -24,6 +24,8 @@ export interface InputState {
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
   bino: boolean; // in questo fotogramma il binocolo va alzato o abbassato
   mark: boolean; // premuto in questo fotogramma: segnaposto (nel mondo o sulla mappa)
+  /** Su/giù nelle schermate con pulsanti (frecce, croce del joypad): +1, -1 o 0. */
+  nav: number;
   /** Zoom della mappa: +1, -1 o 0 (premuto in questo fotogramma). */
   zoom: number;
   /**
@@ -58,16 +60,23 @@ export class Input {
   private binoEdge = false;
   private markEdge = false;
   private jumpEdge = false;
+  private navEdge = 0;
   private zoomEdge = 0;
   readonly touch = new TouchControls();
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Tab') e.preventDefault();
+      // sui pulsanti e nei campi (menu, pausa, fine partita) Tab e frecce fanno il loro lavoro
+      const inControl = document.activeElement instanceof HTMLElement && document.activeElement.matches('button, select, input, textarea, summary, a');
+      if (e.code === 'Tab' && !inControl) e.preventDefault();
       if (e.repeat) return;
+      if (e.code === 'ArrowUp') this.navEdge = 1;
+      if (e.code === 'ArrowDown') this.navEdge = -1;
+      if (inControl && e.code === 'Tab') return;
       this.keys.add(e.code);
       if (e.code === 'Escape' || e.code === 'KeyP') this.keyPauseEdge = true;
-      if (e.code === 'Enter' || e.code === 'Space') this.keyConfirmEdge = true;
+      // su un pulsante o un campo Invio/Spazio lo azionano da soli: niente conferma generica in più
+      if ((e.code === 'Enter' || e.code === 'Space') && !inControl) this.keyConfirmEdge = true;
       if (e.code === 'Space') this.jumpEdge = true;
       if (e.code === 'KeyM' || e.code === 'Tab') this.keyMapEdge = true;
       if (e.code === 'KeyE' || e.code === 'KeyF') this.keyActionEdge = true;
@@ -125,6 +134,8 @@ export class Input {
     let jump = this.jumpEdge;
     this.jumpEdge = false;
     let zoom = this.zoomEdge;
+    let nav = this.navEdge;
+    this.navEdge = 0;
     let padConfirm = false;
     let stickRX = 0;
     let stickRY = 0;
@@ -154,8 +165,8 @@ export class Input {
       const lb = pressed(4);
       if (lb !== !!this.prevButtons[4]) bino = !bino;
       mark ||= edge(5);
-      if (edge(12)) zoom = 1;
-      if (edge(13)) zoom = -1;
+      if (edge(12)) zoom = nav = 1;
+      if (edge(13)) zoom = nav = -1;
       stickRX = rx;
       stickRY = ry;
       this.prevButtons = gp.buttons.map((b) => b.pressed);
@@ -185,6 +196,6 @@ export class Input {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, padConfirm, pause, map, action, bino, mark, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, padConfirm, pause, map, action, bino, mark, nav, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
   }
 }

@@ -11,6 +11,7 @@ const input = (p: Partial<InputState>): InputState => ({
   action: false,
   bino: false,
   mark: false,
+  nav: 0,
   zoom: 0,
   stickRX: 0,
   stickRY: 0,

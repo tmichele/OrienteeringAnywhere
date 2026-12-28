@@ -1212,9 +1212,9 @@ function screenButtons(inp: InputState): boolean {
   const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.offsetParent !== null);
   if (!buttons.length) return false;
   const focused = buttons.indexOf(document.activeElement as HTMLButtonElement);
-  if (inp.zoom) {
-    // croce su = +1: il pulsante sopra
-    const next = focused < 0 ? 0 : (focused - inp.zoom + buttons.length) % buttons.length;
+  if (inp.nav) {
+    // su = +1: il pulsante sopra
+    const next = focused < 0 ? 0 : (focused - inp.nav + buttons.length) % buttons.length;
     buttons[next].focus();
     return false;
   }
