@@ -89,6 +89,11 @@ class Stick {
   relayout(): void {
     if (this.free) this.rest();
   }
+
+  setLabel(label: string): void {
+    const span = this.el.querySelector('span')!;
+    if (span.textContent !== label) span.textContent = label;
+  }
 }
 
 /** Pulsante da tenere premuto (vale finché il dito resta sopra). */
@@ -262,6 +267,8 @@ export class TouchControls {
 
   /** Mappa, binocolo, segnaposto e i pulsanti per muoversi servono solo a terra. */
   setMapButton(v: boolean): void {
+    // in caduta la levetta guida il paracadute
+    this.right.setLabel(v ? 'guarda' : 'guida il paracadute');
     this.mapBtn.classList.toggle('hidden', !v);
     this.binoBtn.classList.toggle('hidden', !v);
     this.markBtn.classList.toggle('hidden', !v);
