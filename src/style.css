@@ -943,14 +943,11 @@ body.touch-ui #prompt {
     max-width: 86vw;
   }
 
-  /* pulsante contestuale (Entra, Sali, Arrampicati…) sopra i messaggi, rilevamento del binocolo sopra i pulsanti */
+  /* pulsante contestuale (Entra, Sali, Arrampicati…) sopra i messaggi */
   body.touch-ui .touch-action {
     bottom: 330px;
   }
 
-  body.touch-ui #bino-bearing {
-    bottom: 262px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -1018,4 +1015,10 @@ body.touch-ui .omap-hint .hint-touch {
 .screen button:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
+}
+
+/* touch: il rilevamento del binocolo sotto la bussola, lontano da messaggi e pulsanti */
+body.touch-ui #bino-bearing {
+  top: 64px;
+  bottom: auto;
 }
