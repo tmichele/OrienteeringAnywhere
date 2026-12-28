@@ -14,6 +14,7 @@ import { makeVehicleModel, vehicleMaterial } from '../world/vehicleModels';
 import { Weather } from '../world/weather';
 import { makeBridges } from '../world/bridges';
 import { makeRoads } from '../world/roads';
+import { GrassField } from '../world/grass';
 import { makePoiModels, poiGround } from '../world/landmarkModels';
 import type { Poi } from '../data/landmarks';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
@@ -147,6 +148,7 @@ export class Game {
   private omap: OrienteeringMap | null = null;
   private mapOpen = false;
   private mapEl = document.getElementById('omap')!;
+  private grass: GrassField | null = null;
   private mapView = new MapView();
   private waypoints = new Waypoints();
   private buildingRefs: BuildingRef[] = [];
@@ -513,7 +515,8 @@ export class Game {
         return lot.edge ? 1 : CROPS[lot.crop].speed;
       },
     };
-    this.worldRoot.add(makeTerrainMesh(data.hf, data.grid, data.water));
+    const terrain = makeTerrainMesh(data.hf, data.grid, data.water);
+    this.worldRoot.add(terrain);
     const bridges = makeBridges(data.bridges.decks, data.hf);
     if (bridges) this.worldRoot.add(bridges);
     // carreggiate d'asfalto (e porfido) con la segnaletica, sopra il terreno spianato
@@ -524,6 +527,10 @@ export class Game {
     this.clutter = new Clutter(data.hf, data.grid, LOW_END);
     this.clutter.group.visible = false;
     this.worldRoot.add(this.clutter.group);
+    // prato di fili d'erba attorno al giocatore (visibile insieme agli altri dettagli del suolo)
+    const [blades, patch] = QUALITY === 'alta' ? [220000, 48] : QUALITY === 'media' ? [110000, 40] : [36000, 30];
+    this.grass = new GrassField(data.hf, data.grid, (terrain.material as THREE.MeshLambertMaterial).map!, blades, patch);
+    this.clutter.group.add(this.grass.mesh);
     this.crops = new Crops(data.hf, data.grid, LOW_END);
     this.crops.setNear(false);
     this.worldRoot.add(this.crops.group);
@@ -601,6 +608,7 @@ export class Game {
     this.track = null;
     this.vegetation = null;
     this.clutter = null;
+    this.grass = null;
     this.crops = null;
     this.reach = null;
     this.omap = null;
@@ -763,6 +771,7 @@ export class Game {
       this.beacon.update(performance.now() / 1000, this.camera.position.y - this.beacon.group.position.y);
       // col binocolo gli alberi dettagliati arrivano più lontano
       this.vegetation?.updateLod(this.camera.position, Math.min(2.5, VFOV / this.camera.fov));
+      this.grass?.update(this.camera.position.x, this.camera.position.z);
       waterTime.value = now / 1000;
       windTime.value = now / 1000;
       this.updateWeather(now / 1000, dt);

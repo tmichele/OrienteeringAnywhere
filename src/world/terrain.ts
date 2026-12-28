@@ -190,12 +190,12 @@ function enhanceTerrainMaterial(mat: THREE.MeshLambertMaterial, water: THREE.Tex
     s.uniforms.uClass = { value: cls };
     for (let k = 0; k < 5; k++) s.uniforms[`uD${k}`] = { value: groundDetailTexture(k as 0 | 1 | 2 | 3 | 4) };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvUp = normalize(mat3(modelMatrix) * objectNormal).y;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\nuniform float uTime;\nuniform sampler2D uWater;\nuniform sampler2D uClass;\nuniform sampler2D uD0, uD1, uD2, uD3, uD4;\n${NOISE_GLSL}`,
+        `#include <common>\nvarying float vUp;\nuniform float uTime;\nuniform sampler2D uWater;\nuniform sampler2D uClass;\nuniform sampler2D uD0, uD1, uD2, uD3, uD4;\n${NOISE_GLSL}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -214,7 +214,18 @@ float nearD = 1.0 - smoothstep(20.0, 150.0, dd);
 diffuseColor.rgb *= 1.0 + (det - 0.5) * 1.5 * nearD;
 // variazioni ampie, a tutte le distanze: il suolo non è mai una tinta unita
 float macro = dNoise(gp * 0.045) * 0.6 + dNoise(gp * 0.17) * 0.4;
-diffuseColor.rgb *= 0.9 + 0.2 * macro;`,
+diffuseColor.rgb *= 0.9 + 0.2 * macro;
+if (cls < 0.5) {
+  // prati: chiazze più secche e giallastre e altre più fitte e scure, a più scale
+  float lumG = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+  float dry = smoothstep(0.55, 0.85, dNoise(gp * 0.021 + 3.7) * 0.7 + dNoise(gp * 0.09) * 0.3);
+  float lush = smoothstep(0.6, 0.9, dNoise(gp * 0.06 + 8.1) * 0.6 + dNoise(gp * 0.25) * 0.4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.25, 1.12, 0.62) * lumG, dry * 0.45);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.92, 0.75), lush * 0.5);
+}
+// pendii ripidi: terra e roccia affiorano tra l'erba e la lettiera
+float steep = smoothstep(0.88, 0.68, vUp) * (0.55 + 0.45 * dNoise(gp * 0.3));
+if (cls < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.34, 0.27, 0.19), vec3(0.45, 0.43, 0.4), dNoise(gp * 0.12)), steep * 0.75);`,
       )
       .replace(
         '#include <opaque_fragment>',

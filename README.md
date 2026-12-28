@@ -102,6 +102,11 @@ passaggio delle ruote, bordi sbrecciati sulla banchina di ghiaino e segnaletica 
 autostrada, mezzeria tratteggiata e margini su statali e provinciali, solo margini sulle comunali); le
 strade pedonali e i selciati sono in porfido. Le strade bianche restano di ghiaino.
 
+**Terreno:** attorno al giocatore crescono fili d'erba veri (fino a 220 000 con la grafica alta), fitti nei
+prati e nelle capezzagne, radi nel bosco e nei cortili, che si piegano col vento, prendono il colore del suolo
+sotto e ricevono le ombre degli alberi. I prati hanno chiazze più secche e più fitte a varie scale, e sui
+pendii ripidi affiorano terra e roccia.
+
 **Modalità di partenza** (si sceglie nel menu):
 
 - **col paracadute** (facilitata): durante la discesa si vede dall'alto tutta l'area con la lanterna, e si
