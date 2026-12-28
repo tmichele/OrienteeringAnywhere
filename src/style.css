@@ -912,3 +912,44 @@ dd {
   60% { backdrop-filter: blur(6px) brightness(1.1); }
   100% { backdrop-filter: blur(0) brightness(1); }
 }
+
+/* Touch: messaggi, suggerimenti e stamina lontani dai pulsanti in basso */
+body.touch-ui #msg:not(.top) {
+  bottom: 122px;
+  max-width: 62vw;
+  font-size: 1.15rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+body.touch-ui #prompt {
+  max-width: calc(100vw - 420px);
+  min-width: 200px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  /* telefono in verticale: tutto sopra ai pulsanti Cammina / Corri / Salta e alla levetta */
+  body.touch-ui #stamina {
+    bottom: 196px;
+  }
+
+  body.touch-ui #prompt {
+    bottom: 212px;
+    max-width: 86vw;
+  }
+
+  body.touch-ui #msg:not(.top) {
+    bottom: 262px;
+    max-width: 86vw;
+  }
+}
+
+@media (max-width: 640px) {
+  /* schermo stretto: la quota sotto la bussola */
+  #alt {
+    top: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.95rem;
+  }
+}

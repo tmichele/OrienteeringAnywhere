@@ -150,6 +150,8 @@ export class TouchControls {
     this.enabled =
       forced === '1' || (forced !== '0' && (navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches));
 
+    // per il CSS: messaggi e indicatori spostati dove non li coprono i pulsanti
+    document.body.classList.toggle('touch-ui', this.enabled);
     this.root = document.createElement('div');
     this.root.id = 'touch';
     this.root.className = 'hidden';
