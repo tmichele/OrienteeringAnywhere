@@ -6,7 +6,8 @@ Gioco di orienteering nel browser, su mappe reali.
 2. Il gioco scarica da **OpenStreetMap** il tipo di suolo (bosco, boscaglia, prati, campi, acque, strade,
    sentieri, edifici, pareti rocciose) e l'**altimetria** reale, e costruisce il mondo 3D.
 3. Vieni **paracadutato** nell'area: durante la caduta, e solo allora, vedi la mappa dall'alto e la
-   **lanterna** da raggiungere, segnata in rosso. Puoi guidare un po' il paracadute.
+   **lanterna** da raggiungere, segnata in rosso. Puoi guidare un po' il paracadute. In alternativa, nella
+   modalità **risveglio**, apri gli occhi già a terra in un punto a caso, senza nessuna vista dall'alto.
 4. A terra hai la vista di una persona, con una bussola e una **mappa da orienteering** (stile ISOM: bosco
    bianco, prati gialli, boscaglia verde, curve di livello) con la lanterna cerchiata in viola. Sulla mappa
    la tua posizione **non** è segnata: devi capire dove sei da bussola e terreno. Trova la lanterna!
@@ -77,7 +78,16 @@ asfalto, zolle), i prati sono pieni di ciuffi d'erba del colore del terreno con 
 sono felci, sassi e tronchi caduti. Nel menu si sceglie la qualità: **alta**, **media** (senza occlusione)
 o **leggera** (senza ombre, per telefoni e PC poco potenti; è quella di base su telefoni e tablet).
 
-La lanterna è sempre raggiungibile dal punto di atterraggio. Attorno all'area di gioco si vedono le colline
+**Modalità di partenza** (si sceglie nel menu):
+
+- **col paracadute** (facilitata): durante la discesa si vede dall'alto tutta l'area con la lanterna, e si
+  può guidare un po' il paracadute;
+- **risveglio**: si aprono gli occhi (vista sfocata, un paio di battiti di palpebre) già a terra, in un punto
+  qualsiasi dell'area, anche vicino al confine, e rivolti in una direzione a caso. Non si è visto nulla
+  dall'alto: la lanterna è segnata sulla mappa, ma bisogna capire dove ci si trova confrontando la carta
+  con quello che si vede attorno (rilievi, boschi, case, campanili).
+
+La lanterna è sempre raggiungibile dal punto di partenza. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
 ## Comandi

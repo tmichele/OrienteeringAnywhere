@@ -14,14 +14,22 @@
       <aside class="panel">
         <h1>Orienteering Anywhere</h1>
         <p class="lead">
-          Scegli un punto del Veneto e un raggio. Verrai paracadutato lì: <strong>solo durante la caduta</strong> vedrai la
-          mappa dall'alto e la lanterna da raggiungere. Poi sarai a terra, con la vista di una persona.
+          Scegli un punto del Veneto e un raggio. Col paracadute, <strong>solo durante la caduta</strong> vedrai la
+          mappa dall'alto e la lanterna da raggiungere; col risveglio aprirai gli occhi già a terra, in un punto a caso,
+          senza sapere dove sei. A terra avrai la vista di una persona.
         </p>
         <label class="field">
           Raggio dell'area: <strong id="radius-label"></strong>
           <input id="radius" type="range" min="300" max="2000" step="100" value="800" />
         </label>
         <p id="pick-info" class="muted"></p>
+        <label class="field">
+          Partenza:
+          <select id="start-mode">
+            <option value="paracadute">col paracadute (facilitata: dall'alto vedi tutta l'area)</option>
+            <option value="risveglio">risveglio (apri gli occhi in un punto a caso, senza sapere dove)</option>
+          </select>
+        </label>
         <label class="field">
           Grafica:
           <select id="quality">
@@ -30,7 +38,7 @@
             <option value="leggera">leggera (per telefoni e PC poco potenti)</option>
           </select>
         </label>
-        <button id="start" class="primary">Paracadutati!</button>
+        <button id="start" class="primary">Gioca!</button>
         <details>
           <summary>Comandi</summary>
           <table class="keys">
@@ -45,6 +53,7 @@
             <tr><td>Pausa</td><td>Start</td><td>Esc o P</td></tr>
           </table>
           <p class="muted">Su telefono e tablet: levetta virtuale a sinistra per muoverti (spinta fino in fondo per correre), a destra per guardarti intorno; pulsante «Mappa» in alto a sinistra.</p>
+          <p class="muted">Due modi di iniziare: col paracadute (facilitata) durante la discesa vedi dall'alto tutta l'area con la lanterna; col risveglio apri gli occhi già a terra, in un punto qualsiasi dell'area e girato a caso, senza aver visto nulla: devi capire dove sei confrontando la mappa con ciò che ti circonda.</p>
           <p class="muted">A terra puoi consultare la mappa da orienteering con la lanterna cerchiata in viola, ma la tua posizione non è segnata: usa bussola e terreno. Con la mappa aperta si cammina soltanto.</p>
           <p class="muted">Alcuni alberi grandi, riconoscibili dai grossi rami aperti (o, se conifere, dal tronco nudo con rami secchi), hanno dei pioli sul tronco: ci si può arrampicare per guardare sopra il bosco. Negli edifici di due o più piani si può entrare, salire ai piani alti e affacciarsi alle finestre sui vari lati (levetta o frecce: su/giù cambiano piano, destra/sinistra cambiano finestra). Salire costa fiato.</p>
           <p class="muted">Il binocolo ingrandisce 8 volte e indica il rilevamento in gradi di ciò che stai guardando; mentre lo usi stai fermo.</p>
@@ -74,6 +83,7 @@
 
     <!-- HUD di gioco -->
     <div id="hud" class="hidden">
+      <div id="wake"><div class="lid top"></div><div class="lid bottom"></div></div>
       <canvas id="compass" width="480" height="44"></canvas>
       <div id="timer">00:00</div>
       <div id="alt"></div>

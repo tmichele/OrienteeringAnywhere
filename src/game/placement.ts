@@ -34,10 +34,11 @@ function goodSpot(g: Ground, x: number, z: number, allowRoad: boolean, region?: 
 
 /**
  * Sceglie punto di atterraggio e punto da raggiungere:
- * atterraggio non troppo lontano dal centro, bersaglio ad almeno ~60% del raggio di distanza.
+ * atterraggio entro landingSpread·raggio dal centro (0.6 col paracadute, di più al risveglio),
+ * bersaglio ad almeno ~60% del raggio di distanza.
  * Se è data una regione, entrambi i punti vi stanno dentro (così la lanterna è raggiungibile).
  */
-export function choosePlacement(g: Ground, rand: () => number, region?: Region): Placement {
+export function choosePlacement(g: Ground, rand: () => number, region?: Region, landingSpread = 0.6): Placement {
   const R = g.radius;
   const pick = (maxR: number, allowRoad: boolean, ok: (x: number, z: number) => boolean): [number, number] | null => {
     for (let i = 0; i < 400; i++) {
@@ -51,7 +52,7 @@ export function choosePlacement(g: Ground, rand: () => number, region?: Region):
   };
   for (let attempt = 0; attempt < 6; attempt++) {
     const allowRoad = attempt >= 3;
-    const landing = pick(R * 0.6, allowRoad, () => true);
+    const landing = pick(R * landingSpread, allowRoad, () => true);
     if (!landing) continue;
     const minD = R * (attempt < 4 ? 0.6 : 0.35);
     const target = pick(R * 0.9, allowRoad, (x, z) => Math.hypot(x - landing[0], z - landing[1]) >= minD);

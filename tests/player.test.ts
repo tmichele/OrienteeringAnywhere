@@ -105,6 +105,19 @@ describe('choosePlacement', () => {
       expect(Math.hypot(tx, tz)).toBeLessThanOrEqual(800 * 0.95);
     }
   });
+
+  it('al risveglio si può partire anche lontano dal centro', () => {
+    const g = flat(() => Cover.GRASS, 1000);
+    let far = 0;
+    for (let s = 1; s < 60; s++) {
+      const [lx, lz] = choosePlacement(g, rng(s), undefined, 0.88).landing;
+      const d = Math.hypot(lx, lz);
+      expect(d).toBeLessThanOrEqual(880);
+      if (d > 600) far++;
+      expect(Math.hypot(...choosePlacement(g, rng(s)).landing)).toBeLessThanOrEqual(600);
+    }
+    expect(far).toBeGreaterThan(10);
+  });
 });
 
 describe('stamina', () => {

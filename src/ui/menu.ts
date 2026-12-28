@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { insideBBox, VENETO, type Area, type LatLon } from '../geo';
-import { graphicsQuality } from '../game/game';
+import { graphicsQuality, startMode } from '../game/game';
 
 /** Mappa di selezione: clic per scegliere il centro, cursore per il raggio. */
 export class Menu {
@@ -37,6 +37,9 @@ export class Menu {
 
     this.map.on('click', (e: L.LeafletMouseEvent) => this.setCenter({ lat: e.latlng.lat, lon: e.latlng.lng }));
     this.radiusInput.addEventListener('input', () => this.refresh());
+    const mode = document.getElementById('start-mode') as HTMLSelectElement;
+    mode.value = startMode();
+    mode.addEventListener('change', () => localStorage.setItem('oa-start', mode.value));
     // qualità grafica: si applica ricaricando la pagina (mantenendo l'area scelta)
     const quality = document.getElementById('quality') as HTMLSelectElement;
     quality.value = graphicsQuality();

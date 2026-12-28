@@ -1,6 +1,6 @@
 import './style.css';
 import { loadWorldData, type WorldData } from './data/worlddata';
-import { Game, type GameResult } from './game/game';
+import { Game, startMode, type GameResult } from './game/game';
 import { insideBBox, RADIUS_MAX, RADIUS_MIN, VENETO, type Area } from './geo';
 import { Menu } from './ui/menu';
 
@@ -113,6 +113,7 @@ function showResult(r: GameResult): void {
   $('result-title').textContent = r.found ? 'Lanterna trovata!' : 'Ecco dov’era la lanterna';
   const ratio = r.straight > 0 ? r.distance / r.straight : 0;
   $('result-stats').innerHTML = `
+    <dt>Partenza</dt><dd>${startMode() === 'risveglio' ? 'risveglio' : 'paracadute'}</dd>
     <dt>Tempo</dt><dd>${mm}:${String(ss).padStart(2, '0')}</dd>
     <dt>Percorso</dt><dd>${Math.round(r.distance)} m</dd>
     <dt>Linea d’aria</dt><dd>${Math.round(r.straight)} m</dd>

@@ -94,6 +94,15 @@ export function graphicsQuality(): Quality {
   return navigator.maxTouchPoints > 0 ? 'leggera' : 'alta';
 }
 const QUALITY = graphicsQuality();
+
+/**
+ * Modalità di partenza: col paracadute (facilitata: dall'alto si vede tutta l'area con la lanterna)
+ * o al risveglio (si aprono gli occhi in un punto a caso, senza aver visto nulla dall'alto).
+ */
+export type StartMode = 'paracadute' | 'risveglio';
+export function startMode(): StartMode {
+  return localStorage.getItem('oa-start') === 'risveglio' ? 'risveglio' : 'paracadute';
+}
 const LOW_END = QUALITY !== 'alta';
 /** Mezzo lato (m) dell'area attorno al giocatore in cui il sole proietta ombre. */
 const SHADOW_HALF = LOW_END ? 45 : 70;
@@ -592,7 +601,10 @@ export class Game {
   start(): void {
     if (!this.world || !this.ground) return;
     const data = this.world;
-    this.placement = choosePlacement(this.ground, rng(this.seed++), this.reach ?? undefined);
+    const awake = startMode() === 'risveglio';
+    const rand = rng(this.seed++);
+    // al risveglio si può essere ovunque nell'area, anche vicino al confine
+    this.placement = choosePlacement(this.ground, rand, this.reach ?? undefined, awake ? 0.88 : 0.6);
     if (this.clutter) {
       this.clutter.group.visible = false;
       this.clutter.reset();
@@ -621,6 +633,16 @@ export class Game {
       this.track = null;
     }
     this.trackPts = [];
+
+    if (awake) {
+      // niente vista dall'alto: si aprono gli occhi già a terra, guardando in una direzione a caso
+      this.steer.set(0, 0);
+      this.hud.root.classList.remove('hidden');
+      const [lx, lz] = this.placement.landing;
+      this.land(lx, lz, rand() * Math.PI * 2, true);
+      this.lastFrame = performance.now();
+      return;
+    }
 
     // altezza di partenza: tutta l'area deve stare nell'inquadratura
     const R = data.area.radius;
@@ -778,14 +800,14 @@ export class Game {
     if (u >= 1) this.land(ex, ez);
   }
 
-  private land(x: number, z: number): void {
+  private land(x: number, z: number, yaw = 0, awake = false): void {
     const p = this.player!;
     // atterra nel punto più vicino della zona da cui la lanterna è raggiungibile
     const [bx, bz] = this.reach?.nearest(x, z) ?? [x, z];
     this.placement!.landing = [bx, bz];
     p.placeAt(bx, bz);
-    p.yaw = 0;
-    p.pitch = 0;
+    p.yaw = yaw;
+    p.pitch = awake ? -0.12 : 0;
     this.trackPts = [new THREE.Vector3(bx, p.y - EYE_HEIGHT + 2, bz)];
     this.beacon.group.visible = false;
     if (this.boundary) this.boundary.visible = false;
@@ -793,10 +815,15 @@ export class Game {
     this.elapsed = 0;
     this.hud.alt.textContent = '';
     this.hud.msg.classList.remove('top');
-    this.hud.msg.textContent = `A terra! Trova la lanterna.\nMeteo: ${this.weather.preset.name}, vento da ${this.weather.windName()}.`;
+    const weather = `Meteo: ${this.weather.preset.name}, vento da ${this.weather.windName()}.`;
+    this.hud.msg.textContent = awake
+      ? `Apri gli occhi… dove sei?\nLa lanterna è segnata sulla mappa. ${weather}`
+      : `A terra! Trova la lanterna.\n${weather}`;
+    if (awake) wakeUpEffect();
+    const shown = this.hud.msg.textContent;
     setTimeout(() => {
-      if (this.phase === 'ground' && this.hud.msg.textContent?.startsWith('A terra')) this.hud.msg.textContent = '';
-    }, 3500);
+      if (this.phase === 'ground' && this.hud.msg.textContent === shown) this.hud.msg.textContent = '';
+    }, awake ? 8000 : 3500);
     this.camera.near = 0.2;
     this.camera.far = FAR_HALF * 1.6;
     this.camera.updateProjectionMatrix();
@@ -1146,4 +1173,13 @@ export class Game {
     g.lineTo(w / 2, 9);
     g.fill();
   }
+}
+
+/** Risveglio: palpebre che si aprono a fatica, con la vista sfocata che torna nitida. */
+function wakeUpEffect(): void {
+  const el = document.getElementById('wake')!;
+  el.classList.remove('play');
+  void el.offsetWidth; // riavvia l'animazione
+  el.classList.add('play');
+  window.setTimeout(() => el.classList.remove('play'), 4200);
 }
