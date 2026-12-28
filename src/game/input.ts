@@ -18,6 +18,7 @@ export interface InputState {
   run: boolean;
   jump: boolean; // premuto in questo fotogramma: salto (scavalca fossi e ruscelli)
   confirm: boolean; // premuto in questo fotogramma
+  padConfirm: boolean; // A del joypad premuto in questo fotogramma (per i pulsanti delle schermate)
   pause: boolean; // premuto in questo fotogramma
   map: boolean; // premuto in questo fotogramma: apre/chiude la mappa
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
@@ -124,6 +125,7 @@ export class Input {
     let jump = this.jumpEdge;
     this.jumpEdge = false;
     let zoom = this.zoomEdge;
+    let padConfirm = false;
     let stickRX = 0;
     let stickRY = 0;
     this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = this.markEdge = false;
@@ -143,6 +145,7 @@ export class Input {
       const edge = (i: number) => pressed(i) && !this.prevButtons[i];
       run ||= pressed(0) || (gp.buttons[7]?.value ?? 0) > 0.3 || pressed(10);
       confirm ||= edge(0);
+      padConfirm = edge(0);
       pause ||= edge(9);
       map ||= edge(3) || edge(8);
       action ||= edge(2);
@@ -182,6 +185,6 @@ export class Input {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, pause, map, action, bino, mark, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, padConfirm, pause, map, action, bino, mark, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
   }
 }

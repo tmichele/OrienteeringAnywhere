@@ -12,6 +12,9 @@ let current: Screen = 'menu';
 function show(s: Screen): void {
   current = s;
   for (const id of screens) $(id).classList.toggle('hidden', id !== s);
+  // pausa e fine partita: il fuoco sul pulsante principale (Invio, A del joypad, croce per gli altri)
+  if (s === 'pause' || s === 'result') $(s).querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true });
+  else if (document.activeElement instanceof HTMLButtonElement && document.activeElement.closest('.screen')) document.activeElement.blur();
 }
 
 /** Area iniziale: dai parametri dell'URL (?lat=…&lon=…&r=…), altrimenti l'ultima giocata. */

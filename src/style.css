@@ -998,3 +998,9 @@ body.touch-ui .omap-hint .hint-touch {
     overflow-y: auto;
   }
 }
+
+/* pulsante col fuoco (tastiera, croce del joypad) ben visibile */
+.screen button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}

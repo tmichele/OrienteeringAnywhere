@@ -727,6 +727,8 @@ export class Game {
     const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
     this.lastFrame = now;
     const inp = this.input.read(dt);
+    // schermate di pausa e di fine partita: croce su/giù per scegliere il pulsante, A per premerlo
+    if ((this.phase === 'paused' || this.phase === 'review') && screenButtons(inp)) inp.confirm = false;
     if (inp.pause && this.isActive) this.pause();
     else if ((inp.pause || inp.confirm) && this.phase === 'paused') this.resume();
     else if (inp.confirm && (this.phase === 'idle' || this.phase === 'review')) this.hooks.onConfirm?.(this.phase);
@@ -1197,4 +1199,29 @@ function wakeUpEffect(): void {
   void el.offsetWidth; // riavvia l'animazione
   el.classList.add('play');
   window.setTimeout(() => el.classList.remove('play'), 4200);
+}
+
+/**
+ * Pulsanti della schermata visibile (pausa, fine partita): la croce del joypad sposta il fuoco,
+ * A preme il pulsante col fuoco. true se la conferma è già stata usata da un pulsante (anche con
+ * Invio sulla tastiera, che preme da sé il pulsante col fuoco): la conferma generica va ignorata.
+ */
+function screenButtons(inp: InputState): boolean {
+  const screen = document.querySelector<HTMLElement>('.screen:not(.hidden):not(#menu):not(#loading)');
+  if (!screen) return false;
+  const buttons = [...screen.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.offsetParent !== null);
+  if (!buttons.length) return false;
+  const focused = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (inp.zoom) {
+    // croce su = +1: il pulsante sopra
+    const next = focused < 0 ? 0 : (focused - inp.zoom + buttons.length) % buttons.length;
+    buttons[next].focus();
+    return false;
+  }
+  if (focused < 0) return false;
+  if (inp.padConfirm) {
+    buttons[focused].click();
+    return true;
+  }
+  return inp.confirm;
 }

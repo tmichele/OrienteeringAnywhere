@@ -36,6 +36,7 @@ const input = (p: Partial<InputState>): InputState => ({
   run: false,
   jump: false,
   confirm: false,
+  padConfirm: false,
   pause: false,
   gamepadName: null,
   ...p,
