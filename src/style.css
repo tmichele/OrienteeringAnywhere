@@ -852,6 +852,15 @@ dd {
   pointer-events: auto;
 }
 
+/* con la mappa aperta si cammina soltanto: niente corsa, salto, binocolo; i segnaposto si mettono toccando la carta */
+#touch.map-mode .touch-run,
+#touch.map-mode .touch-jump,
+#touch.map-mode .touch-bino,
+#touch.map-mode .touch-mark,
+#touch.map-mode .touch-action {
+  display: none;
+}
+
 /* Risveglio: palpebre che si aprono (due volte, la seconda del tutto) e vista sfocata */
 #wake {
   position: absolute;

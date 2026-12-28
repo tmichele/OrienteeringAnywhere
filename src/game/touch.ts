@@ -276,7 +276,10 @@ export class TouchControls {
    */
   setMapMode(on: boolean): void {
     this.root.classList.toggle('map-mode', on);
-    if (on) this.right.end();
+    if (on) {
+      this.right.end();
+      this.runBtn.release();
+    }
   }
 
   takeMark(): boolean {
