@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Heightfield } from '../src/data/elevation';
 import { Cover, CoverGrid } from '../src/data/landcover';
-import { contourInterval, renderMapRaster } from '../src/world/omap';
+import { contourInterval, ISOM, renderMapRaster } from '../src/world/omap';
 
 const pix = (r: { rgba: Uint8ClampedArray; size: number }, px: number, py: number) =>
   Array.from(r.rgba.slice((py * r.size + px) * 4, (py * r.size + px) * 4 + 3));
@@ -30,7 +30,7 @@ describe('mappa da orienteering', () => {
     const flat = new Heightfield(n, half, new Float32Array(n * n));
     const r = renderMapRaster(grid, flat, half, 50); // 4 m per pixel
     expect(pix(r, 10, 25)).toEqual([255, 255, 255]);
-    expect(pix(r, 40, 25)).toEqual([255, 200, 70]);
+    expect(pix(r, 40, 25)).toEqual(ISOM.yellow);
     // la colonna del sentiero contiene pixel neri anche se il sentiero è più stretto del pixel
     const col = Math.floor((50 + half) / r.mpp);
     let dark = 0;
@@ -47,11 +47,11 @@ describe('mappa da orienteering', () => {
     let brown = 0;
     for (let x = 0; x < 100; x++) {
       const [R, G, B] = pix(r, x, 50);
-      if (R === 196 && G === 100 && B === 20) brown++;
+      if (R === ISOM.brown[0] && G === ISOM.brown[1] && B === ISOM.brown[2]) brown++;
     }
     expect(brown).toBeGreaterThanOrEqual(15);
     expect(brown).toBeLessThanOrEqual(24); // le direttrici sono larghe 2 pixel
     const flat = renderMapRaster(grid, new Heightfield(n, half, new Float32Array(n * n)), half, 100);
-    expect(pix(flat, 50, 50)).toEqual([255, 255, 255]);
+    for (let x = 0; x < 100; x++) expect(pix(flat, x, 50)).not.toEqual(ISOM.brown);
   });
 });

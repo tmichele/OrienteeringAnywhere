@@ -513,8 +513,8 @@ details summary {
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: #2f9e2f;
-  border: 2px solid #145214;
+  background: #43b02a;
+  border: 2px solid #256117;
   margin-left: 5px;
   margin-right: 12px;
 }
@@ -603,7 +603,7 @@ details summary {
 .omap-legend i.ring {
   width: 15px;
   height: 15px;
-  border: 3px solid #b4229c;
+  border: 3px solid #bb29bb;
   border-radius: 50%;
   margin-left: 4px;
   margin-right: 11px;

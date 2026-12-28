@@ -5,6 +5,7 @@ import { hash2, rng } from './noise';
 import { fernTexture, flowerTexture, grassClumpTexture, groundDetailTexture, reedTexture } from './textures';
 import { groundColor } from './terrain';
 import { lotAt } from './crops';
+import { vegClass } from './undergrowth';
 import { barkMaterial, treeModels } from './treeModels';
 
 /**
@@ -32,6 +33,21 @@ const DENSITY: Partial<Record<Cover, Partial<Record<Kind, number>>>> = {
   [Cover.FOREST]: { fern: 0.12, grass: 0.18, rock: 0.012, log: 0.0025 },
   [Cover.ROCK]: { rock: 0.18, grass: 0.1 },
   [Cover.WETLAND]: { reed: 0.7, grass: 0.6 },
+};
+/** Sottobosco via via più fitto (corsa lenta, camminata, impenetrabile): felci, cespugli bassi, rami. */
+const DENSE: Partial<Record<Cover, Partial<Record<Kind, number>>[]>> = {
+  [Cover.FOREST]: [
+    {},
+    { fern: 0.45, grass: 0.3, rock: 0.012, log: 0.004 },
+    { fern: 0.9, grass: 0.45, rock: 0.012, log: 0.006 },
+    {},
+  ],
+  [Cover.SCRUB]: [
+    {},
+    { grass: 1.4, fern: 0.08, rock: 0.01 },
+    { grass: 1.2, fern: 0.35, rock: 0.01 },
+    { grass: 1.0, fern: 0.9, log: 0.004 },
+  ],
 };
 /** Capezzagne erbose tra i campi. */
 const FIELD_EDGE: Partial<Record<Kind, number>> = { grass: 1.6, flower: 0.03 };
@@ -177,6 +193,8 @@ export class Clutter {
           const cover = this.grid.at(x, z);
           let table = DENSITY[cover];
           if (cover === Cover.FARMLAND && lotAt(this.grid, x, z).edge) table = FIELD_EDGE;
+          const vc = vegClass(cover, x, z);
+          if (vc) table = DENSE[cover]?.[vc] ?? table;
           if (!table) continue;
           // sceglie il tipo in base alle densità (somma ≤ SAMPLES per m²)
           let acc = 0;

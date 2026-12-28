@@ -12,6 +12,15 @@ Gioco di orienteering nel browser, su mappe reali.
    bianco, prati gialli, boscaglia verde, curve di livello) con la lanterna cerchiata in viola. Sulla mappa
    la tua posizione **non** è segnata: devi capire dove sei da bussola e terreno. Trova la lanterna!
 
+La carta usa i colori ufficiali della specifica **ISOM 2017-2** della IOF (nero, marrone PMS 471, giallo
+PMS 136, blu PMS 299, verde PMS 361, viola) con le retinature previste: terreno aperto giallo pieno,
+incolto giallo 50%, coltivato giallo con punti neri, frutteto con punti verdi, aree pavimentate e strade
+marrone 50%, edifici grigio scuro col contorno nero, acqua blu con la riva nera. Il bosco ha le tre
+gradazioni di verde della percorribilità: **bianco** si corre, **verde 20%** corsa lenta, **verde 50%** si
+cammina, **verde 100%** impenetrabile (si passa a fatica). Le macchie verdi sulla carta corrispondono a
+sottobosco più fitto nel mondo 3D e rallentano davvero. Restano fuori standard i simboli della chiesa e
+della cima, i segnaposto e la scala, che si adatta allo schermo invece di essere 1:10.000 o 1:15.000.
+
 Bosco, boscaglia, paludi e salite rallentano, strade e sentieri sono veloci. Fiumi, torrenti e fossi
 scorrono incassati sotto il piano campagna (circa 2,4 m i fiumi e i canali, 1,5 m torrenti e fossi), tra
 sponde in pendio, e si attraversano solo sui ponti, che restano al piano con parapetti in cemento sulle

@@ -62,7 +62,7 @@
           <p class="muted">Chiese, campanili, capitelli, torri e antenne sono riconoscibili da lontano: puntandoli col mirino (o col binocolo) ne compare il nome, e sulla mappa hanno il loro simbolo.</p>
           <p class="muted">Sulle strade trovi bici e monopattini liberi (E / X / «Sali»): si va solo su strada, non su sentieri o prati. La bici in salita stanca, il monopattino è elettrico.</p>
           <p class="muted">Il meteo cambia a ogni partita: le nuvole passano col vento, il sole va e viene e le loro ombre scorrono sul paesaggio.</p>
-          <p class="muted">Bosco, boscaglia, paludi e salite rallentano; in discesa si va più veloci. Fiumi e torrenti scorrono più in basso del piano campagna e si attraversano solo sui ponti (o nei guadi); fossi e ruscelli si possono saltare, meglio prendendo la rincorsa: camminando si superano solo i fossi stretti, e se il salto è troppo corto si torna sulla riva. Nei campi di mais, alto più di due metri, non si vede oltre e si avanza a fatica: meglio seguire le capezzagne.</p>
+          <p class="muted">La mappa usa i colori ufficiali ISOM: nel bosco il bianco si corre, il verde chiaro rallenta, il verde medio si cammina e il verde pieno si passa a fatica. Bosco, boscaglia, paludi e salite rallentano; in discesa si va più veloci. Fiumi e torrenti scorrono più in basso del piano campagna e si attraversano solo sui ponti (o nei guadi); fossi e ruscelli si possono saltare, meglio prendendo la rincorsa: camminando si superano solo i fossi stretti, e se il salto è troppo corto si torna sulla riva. Nei campi di mais, alto più di due metri, non si vede oltre e si avanza a fatica: meglio seguire le capezzagne.</p>
           <p class="muted">La corsa consuma stamina (in salita molto, in discesa poco); camminando o fermandosi si recupera. Se finisce, bisogna fermarsi a riprendere fiato.</p>
         </details>
         <p id="pad-status" class="muted"></p>
@@ -110,18 +110,20 @@
         </div>
         <div class="omap-side">
         <ul class="omap-legend">
-          <li><i style="background:#fff"></i>bosco</li>
-          <li><i style="background:#9ee288"></i>boscaglia</li>
-          <li><i style="background:#ffc846"></i>prato</li>
-          <li><i style="background:#ffd678;box-shadow:inset 0 0 0 3px #ffd678,inset 0 0 0 4px #333"></i>coltivato</li>
-          <li><i style="background:#ffe8a8"></i>terreno aperto</li>
-          <li><i style="background:#ecdec2"></i>abitato</li>
-          <li><i style="background:#50beec;border-color:#0078be"></i>acqua</li>
-          <li><i class="line" style="background:#e8a050;border:2px solid #222"></i>strada</li>
-          <li><i class="line" style="background:#222"></i>carrareccia</li>
-          <li><i class="line" style="background:repeating-linear-gradient(90deg,#222 0 6px,transparent 6px 9px)"></i>sentiero</li>
-          <li><i style="background:#3c3c3c"></i>edificio</li>
-          <li><i class="line" style="background:#c46414"></i>curve ogni <span id="omap-interval"></span></li>
+          <li><i style="background:#fff"></i>bosco percorribile</li>
+          <li><i style="background:#d9efd4"></i>corsa lenta</li>
+          <li><i style="background:#a1d895"></i>si cammina</li>
+          <li><i style="background:#43b02a"></i>impenetrabile</li>
+          <li><i style="background:#ffbf3f"></i>prato</li>
+          <li><i style="background:radial-gradient(circle,#000 0 1.3px,transparent 1.6px) 0 0/6px 6px,#ffbf3f"></i>coltivato</li>
+          <li><i style="background:#ffdf9f"></i>terreno aperto</li>
+          <li><i style="background:#e8af8f"></i>abitato</li>
+          <li><i style="background:#00a3e0;border-color:#000"></i>acqua</li>
+          <li><i class="line" style="background:#e8af8f;border:2px solid #000"></i>strada</li>
+          <li><i class="line" style="background:#000"></i>carrareccia</li>
+          <li><i class="line" style="background:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 9px)"></i>sentiero</li>
+          <li><i style="background:#595959;border-color:#000"></i>edificio</li>
+          <li><i class="line" style="background:#d15f1e"></i>curve ogni <span id="omap-interval"></span></li>
           <li><i class="sym-church"></i>chiesa</li>
           <li><i class="sym-tower"></i>campanile, torre</li>
           <li><i class="sym-x"></i>capitello, croce</li>

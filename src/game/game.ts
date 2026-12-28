@@ -19,6 +19,7 @@ import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
 import { windTime } from '../world/treeModels';
 import { Pipeline } from '../world/pipeline';
 import { SkyDome } from '../world/skydome';
+import { vegSpeedFactor } from '../world/undergrowth';
 import { crownBase, makeClimbSteps, placeTrees, stepsSide, treeTop, trunkRadius, Vegetation, type TreeSpot } from '../world/vegetation';
 import { floorName, nearestClimbable, nearestEnterable } from './interact';
 import { rayTerrain, axisAim } from './aim';
@@ -494,9 +495,12 @@ export class Game {
       heightAt: (x, z) => data.bridges.surfaceAt(data.hf, x, z),
       coverAt: (x, z) => data.grid.at(x, z),
       radius: data.area.radius,
-      // nel mais alto si procede a fatica, tra la soia e il frumento un po' meno
+      // nel mais alto si procede a fatica, tra la soia e il frumento un po' meno;
+      // nel bosco e nella boscaglia conta quanto è fitto il sottobosco (i tre verdi della carta)
       speedFactor: (x, z) => {
-        if (data.grid.at(x, z) !== Cover.FARMLAND) return 1;
+        const c = data.grid.at(x, z);
+        if (c === Cover.FOREST || c === Cover.SCRUB) return vegSpeedFactor(c, x, z);
+        if (c !== Cover.FARMLAND) return 1;
         const lot = lotAt(data.grid, x, z);
         return lot.edge ? 1 : CROPS[lot.crop].speed;
       },

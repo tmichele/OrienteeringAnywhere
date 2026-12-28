@@ -1,6 +1,7 @@
 import { POI_INFO, type Poi } from '../data/landmarks';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
+import { vegClass } from './undergrowth';
 
 /**
  * Mappa da orienteering in stile ISOM, disegnata dalla griglia del suolo e dall'altimetria.
@@ -10,25 +11,47 @@ import { Cover, type CoverGrid } from '../data/landcover';
 
 type RGB = [number, number, number];
 
+/**
+ * Colori di base della specifica ISOM 2017-2 (equivalenti sRGB dei riferimenti Pantone):
+ * nero, marrone PMS 471, giallo PMS 136, blu PMS 299, verde PMS 361, viola PMS Purple.
+ * Le aree usano le retinature della specifica (percentuali del colore pieno su carta bianca).
+ */
+export const ISOM = {
+  black: [0, 0, 0] as RGB,
+  brown: [209, 95, 30] as RGB,
+  yellow: [255, 191, 63] as RGB,
+  blue: [0, 163, 224] as RGB,
+  green: [67, 176, 42] as RGB,
+  purple: [187, 41, 187] as RGB,
+};
+
+/** Retino: t (0..1) del colore c su carta bianca. */
+export function tint(c: RGB, t: number): RGB {
+  return [Math.round(255 + (c[0] - 255) * t), Math.round(255 + (c[1] - 255) * t), Math.round(255 + (c[2] - 255) * t)];
+}
+
+const hex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
 const C: Record<string, RGB> = {
   white: [255, 255, 255],
-  roughOpen: [255, 232, 168],
-  open: [255, 200, 70],
-  farm: [255, 214, 120],
-  urban: [236, 222, 194],
-  scrub: [158, 226, 136],
-  rock: [200, 200, 200],
-  snow: [238, 246, 255],
-  water: [80, 190, 236],
-  waterEdge: [0, 120, 190],
-  stream: [0, 120, 190],
-  road: [232, 160, 80],
-  black: [34, 34, 34],
-  building: [60, 60, 60],
-  contour: [196, 100, 20],
-  dot: [40, 40, 40],
-  greenDot: [40, 150, 40],
-  marsh: [0, 120, 190],
+  open: ISOM.yellow, // 401 terreno aperto: giallo 100%
+  roughOpen: tint(ISOM.yellow, 0.5), // 403 terreno aperto incolto: giallo 50%
+  farm: ISOM.yellow, // 412 coltivato: giallo con retino di punti neri
+  paved: tint(ISOM.brown, 0.5), // 501 area pavimentata: marrone 50%
+  slow: tint(ISOM.green, 0.2), // 406 vegetazione, corsa lenta: verde 20%
+  walk: tint(ISOM.green, 0.5), // 408 vegetazione, camminata: verde 50%
+  fight: ISOM.green, // 410 vegetazione, impenetrabile: verde 100%
+  rock: tint(ISOM.black, 0.3), // 214 roccia nuda
+  water: ISOM.blue, // 301 specchio d'acqua non attraversabile: blu pieno con riva nera
+  waterEdge: ISOM.black,
+  stream: ISOM.blue, // 304 corso d'acqua
+  road: tint(ISOM.brown, 0.5), // 502 strada larga: marrone 50% tra bordi neri
+  black: ISOM.black,
+  building: tint(ISOM.black, 0.65), // 521 edificio: nero 65%
+  contour: ISOM.brown, // 101 curve di livello
+  dot: ISOM.black,
+  greenDot: ISOM.green, // 413 frutteto: retino di punti verdi
+  marsh: ISOM.blue, // 308 palude: righe blu
 };
 
 /** Priorità dei simboli lineari: in un pixel che contiene più celle vince il più alto. */
@@ -145,19 +168,21 @@ export function renderMapRaster(grid: CoverGrid, hf: Heightfield, half: number, 
           col = dot ? C.greenDot : C.open;
           break;
         case Cover.URBAN:
-          col = C.urban;
+          col = C.paved;
           break;
         case Cover.SCRUB:
-          col = C.scrub;
+        case Cover.FOREST: {
+          // percorribilità: bianco, verde 20% / 50% / 100% (la stessa che rallenta il giocatore)
+          const k = vegClass(c, -half + (px + 0.5) * mpp, -half + (py + 0.5) * mpp);
+          col = k === 0 ? C.white : k === 1 ? C.slow : k === 2 ? C.walk : C.fight;
           break;
-        case Cover.FOREST:
-          col = C.white;
-          break;
+        }
         case Cover.ROCK:
           col = dot ? C.dot : C.rock;
           break;
         case Cover.SNOW:
-          col = C.snow;
+          // nevaio permanente: retino di punti blu
+          col = dot ? C.marsh : C.white;
           break;
         case Cover.WETLAND:
           col = py % 4 === 0 ? C.marsh : C.white;
@@ -189,9 +214,14 @@ export function renderMapRaster(grid: CoverGrid, hf: Heightfield, half: number, 
         case Cover.CLIFF:
           col = C.black;
           break;
-        case Cover.BUILDING:
-          col = C.building;
+        case Cover.BUILDING: {
+          // edificio: retino grigio con contorno nero
+          const edge = [at(px - 1, py), at(px + 1, py), at(px, py - 1), at(px, py + 1)].some(
+            (n) => n !== -1 && n !== Cover.BUILDING,
+          );
+          col = edge ? C.black : C.building;
           break;
+        }
         default:
           col = C.roughOpen;
       }
@@ -202,8 +232,8 @@ export function renderMapRaster(grid: CoverGrid, hf: Heightfield, half: number, 
   return { size, mpp, rgba, interval };
 }
 
-const PURPLE = '#b4229c';
-const TREE_GREEN = '#2f9e2f';
+const PURPLE = hex(ISOM.purple);
+const TREE_GREEN = hex(ISOM.green);
 
 /** Segnaposto messo dal giocatore sulla mappa. */
 export interface MapPin {
@@ -253,7 +283,7 @@ export class OrienteeringMap {
       g.fillStyle = TREE_GREEN;
       g.fill();
       g.lineWidth = Math.max(1, tr * 0.35);
-      g.strokeStyle = '#145214';
+      g.strokeStyle = hex(ISOM.green.map((v) => Math.round(v * 0.55)) as RGB);
       g.stroke();
     }
 
@@ -303,7 +333,7 @@ export class OrienteeringMap {
     }
 
     // linee del nord ogni 250 m
-    g.strokeStyle = 'rgba(0, 80, 200, 0.75)';
+    g.strokeStyle = hex(ISOM.blue);
     g.lineWidth = Math.max(1, size / 900);
     for (let x = 0; x <= half; x += 250)
       for (const s of x === 0 ? [0] : [-x, x]) {
@@ -321,7 +351,7 @@ export class OrienteeringMap {
     g.clip('evenodd');
     g.fillStyle = 'rgba(255,255,255,0.65)';
     g.fillRect(0, 0, size, size);
-    g.strokeStyle = 'rgba(180, 34, 156, 0.45)';
+    g.strokeStyle = `rgba(${ISOM.purple.join(',')}, 0.55)`;
     g.lineWidth = Math.max(1, size / 700);
     const sp = Math.max(8, size / 80);
     for (let d = -size; d < size; d += sp) {

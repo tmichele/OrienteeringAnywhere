@@ -1,3 +1,4 @@
+import { vegClass } from './undergrowth';
 import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type CoverGrid } from '../data/landcover';
@@ -95,11 +96,15 @@ export function placeTrees(hf: Heightfield, grid: CoverGrid, seed = 7): TreeSpot
       const x = -half + (c + rand()) * step;
       const z = -half + (r + rand()) * step;
       const cover = grid.at(x, z);
-      const p = density(cover) * step * step * thin;
+      // sottobosco fitto (i verdi della carta): più arbusti
+      const vc = vegClass(cover, x, z);
+      const dense = cover === Cover.FOREST ? [1, 1.5, 2.1, 2.1][vc] : cover === Cover.SCRUB ? [1, 0.55, 1, 1.7][vc] : 1;
+      const p = density(cover) * dense * step * step * thin;
       if (p <= 0 || rand() >= p) continue;
       const y = hf.heightAt(x, z);
       let kind: TreeSpot['kind'];
-      if (cover === Cover.SCRUB) kind = rand() < 0.75 ? 'bush' : 'broadleaf';
+      if (cover === Cover.FOREST && vc > 0 && rand() < 0.3 * vc) kind = 'bush';
+      else if (cover === Cover.SCRUB) kind = rand() < 0.75 ? 'bush' : 'broadleaf';
       else if (cover === Cover.ORCHARD) kind = 'fruit';
       else if (cover === Cover.WETLAND) kind = rand() < 0.5 ? 'bush' : 'broadleaf';
       else {
