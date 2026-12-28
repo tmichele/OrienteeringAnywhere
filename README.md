@@ -95,6 +95,10 @@ o con gli avvolgibili, zoccolo alla base, linda larga con il cornicione, coppi c
 cappello, poggiolo con la ringhiera sopra l'ingresso; palazzine con i balconi; case di mattoni o di pietra;
 barchesse e fienili con gli archi; capannoni in pannelli di cemento o in lamiera; chiese con il portale.
 Ogni muro ha un numero intero di finestre (nessuna resta tagliata negli spigoli) e la porta sta tra due finestre.
+Le case a L, a T, a U o a croce hanno il tetto a falde: corpo principale e ali con i colmi perpendicolari
+che si incontrano negli impluvi (i tetti piatti restano alle piante irregolari e ai condomini moderni). Sui
+pendii dolci il terreno sotto la casa viene spianato; su quelli ripidi la casa poggia su un basamento in
+pietra che scende a valle, e il terreno non copre mai porte e finestre del piano terra.
 
 **Strade:** quelle asfaltate (dai tag OSM `surface`, `tracktype` o, se mancano, dal tipo di strada) hanno una
 carreggiata vera che segue il terreno: asfalto con la grana, i rappezzi, le crepe e le fasce lucide del

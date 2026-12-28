@@ -94,3 +94,82 @@ export function gradeRoads(hf: Heightfield, features: Feature[]): void {
   }
   for (let k = 0; k < n * n; k++) if (weight[k] > 0) hf.heights[k] += (target[k] - hf.heights[k]) * weight[k];
 }
+
+/** Distanza di (x, z) dal poligono: 0 dentro. */
+function distToRing(r: Pt[], x: number, z: number): number {
+  let inside = false;
+  let d2 = Infinity;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, zi] = r[i];
+    const [xj, zj] = r[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const dx = xi - xj;
+    const dz = zi - zj;
+    const l2 = dx * dx + dz * dz || 1e-9;
+    let t = ((x - xj) * dx + (z - zj) * dz) / l2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = xj + dx * t - x;
+    const ez = zj + dz * t - z;
+    d2 = Math.min(d2, ex * ex + ez * ez);
+  }
+  return inside ? 0 : Math.sqrt(d2);
+}
+
+/**
+ * Gli edifici stanno su un piano: sui pendii dolci il terreno sotto la pianta e per una maglia tutto
+ * intorno prende la quota media degli spigoli (scavato a monte, riportato a valle) e si raccorda a
+ * quello intorno con una scarpata. Sui pendii ripidi resta com'è e l'edificio poggia su un basamento.
+ */
+export function gradeBuildings(hf: Heightfield, features: Feature[]): void {
+  const n = hf.n;
+  const cell = hf.cell;
+  const half = hf.half;
+  const weight = new Float32Array(n * n);
+  const target = new Float32Array(n * n);
+  // tutti i triangoli del terreno che toccano un muro devono essere in piano: una diagonale di maglia
+  const flat = cell * 1.45;
+  for (const f of features) {
+    if (f.kind !== 'area' || f.cover !== Cover.BUILDING || !f.building) continue;
+    const ring = f.rings[0];
+    if (!ring || ring.length < 3) continue;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let sum = 0;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const [x, z] of ring) {
+      const h = hf.heightAt(x, z);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+      sum += h;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minZ = Math.min(minZ, z);
+      maxZ = Math.max(maxZ, z);
+    }
+    // su un pendio ripido niente sbancamenti: la casa poggia sul basamento che scende a valle
+    if (hi - lo > 4) continue;
+    const level = sum / ring.length;
+    const shoulder = Math.max(3, (hi - lo) * 1.6);
+    const reach = flat + shoulder;
+    const j0 = Math.max(0, Math.ceil((minX - reach + half) / cell));
+    const j1 = Math.min(n - 1, Math.floor((maxX + reach + half) / cell));
+    const i0 = Math.max(0, Math.ceil((minZ - reach + half) / cell));
+    const i1 = Math.min(n - 1, Math.floor((maxZ + reach + half) / cell));
+    for (let i = i0; i <= i1; i++) {
+      const z = -half + i * cell;
+      for (let j = j0; j <= j1; j++) {
+        const x = -half + j * cell;
+        const d = distToRing(ring, x, z);
+        if (d > reach) continue;
+        const w = d <= flat ? 1 : 1 - smooth01((d - flat) / shoulder);
+        const k = i * n + j;
+        // tra due edifici vicini vince il piano più basso: meglio un gradino di zoccolo che un muro sepolto
+        if (w > weight[k] + 1e-6 || (w >= 1 && weight[k] >= 1 && level < target[k])) {
+          weight[k] = w;
+          target[k] = level;
+        }
+      }
+    }
+  }
+  for (let k = 0; k < n * n; k++) if (weight[k] > 0) hf.heights[k] += (target[k] - hf.heights[k]) * weight[k];
+}

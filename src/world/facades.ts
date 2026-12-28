@@ -505,3 +505,12 @@ export function makeDoorTexture(): THREE.CanvasTexture {
   t.anisotropy = 8;
   return t;
 }
+
+/** Basamento in pietra a vista (sui pendii, sotto il piano terra): 256 px per 3,2 m. */
+export const STONE_TILE = 3.2;
+export function makeStoneTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const [c, g] = canvas(S, S);
+  stones(g, S, S, 77);
+  return finish(c);
+}

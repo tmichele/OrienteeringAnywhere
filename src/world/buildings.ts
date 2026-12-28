@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { Heightfield } from '../data/elevation';
 import { Cover, type AreaFeature, type BuildingInfo, type BuildingStyle, type Feature, type Pt } from '../data/landcover';
-import { BLANK_U, DOOR_SLOTS, FACADE_TILE, makeDoorTexture, makeFacadeTextures, makeFlatRoofTexture, makeMetalRoofTexture, makeRailingTexture, makeRoofTexture, type Facade } from './facades';
+import { BLANK_U, DOOR_SLOTS, FACADE_TILE, makeDoorTexture, makeFacadeTextures, makeFlatRoofTexture, makeMetalRoofTexture, makeRailingTexture, makeRoofTexture, makeStoneTexture, STONE_TILE, type Facade } from './facades';
 import { hash2 } from './noise';
+import { roofPlan, type RoofRect } from './roofplan';
 
 /** Tinte tipiche: intonaci veneti, palazzine, capannoni, legno, pietra. */
 const WALLS: Record<BuildingStyle, number[]> = {
@@ -177,13 +178,12 @@ export function orientedBox(r: Pt[]): OrientedBox {
 
 type RoofKind = 'flat' | 'gable' | 'hip';
 
-function chooseRoof(info: BuildingInfo, fill: number, box: OrientedBox, h: number): RoofKind {
+/** Forma del tetto secondo i tag e lo stile (la pianta decide poi se si può fare a falde). */
+function roofStyle(info: BuildingInfo, h: number): RoofKind {
   const s = info.roofShape;
   if (s === 'flat') return 'flat';
   if (s === 'gabled' || s === 'saltbox') return 'gable';
   if (s === 'hipped' || s === 'pyramidal' || s === 'half-hipped') return 'hip';
-  // un tetto a falde serve una pianta abbastanza rettangolare e non enorme
-  if (fill < 0.82 || box.W > 14) return 'flat';
   switch (info.style) {
     case 'industrial':
       return h < 0.35 ? 'gable' : 'flat';
@@ -344,6 +344,7 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
   const roofsFlat = new MeshBuilder();
   const doors = new MeshBuilder();
   const railings = new MeshBuilder();
+  const basements = new MeshBuilder();
   const wall = (s: Facade) => {
     let b = walls.get(s);
     if (!b) walls.set(s, (b = new MeshBuilder()));
@@ -373,9 +374,21 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
     const style = info.style;
     const type = info.type ?? '';
     const facade = facadeOf(info, h3);
-    let ground = Infinity;
-    for (const [x, z] of outer) ground = Math.min(ground, hf.heightAt(x, z));
-    const bottom = ground - 1.5;
+    // quota del piano terra: la più alta lungo il perimetro (il terreno non copre mai porte e
+    // finestre); i muri scendono sotto la più bassa, così a valle non resta una fessura
+    let ground = -Infinity;
+    let lowest = Infinity;
+    for (let i = 0; i < outer.length; i++) {
+      const [x1, z1] = outer[i];
+      const [x2, z2] = outer[(i + 1) % outer.length];
+      const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1)));
+      for (let s = 0; s < steps; s++) {
+        const h = hf.heightAt(x1 + ((x2 - x1) * s) / steps, z1 + ((z2 - z1) * s) / steps);
+        ground = Math.max(ground, h);
+        lowest = Math.min(lowest, h);
+      }
+    }
+    const bottom = lowest - 1.5;
     const eaveY = ground + info.eave;
     const tints = MATERIAL_TINTS[facade] ?? WALLS[style];
     const wallColor = parseColor(info.wallColor, tints[Math.floor(h1 * tints.length)]);
@@ -428,19 +441,24 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
         if (record) slots[i] = n;
         const nrm: V3 = [-(z2 - z1) / len, 0, (x2 - x1) / len];
         const [u0, u1] = n >= 1 ? [0, n] : BLANK_U;
-        const v0 = (bottom - ground) / th;
+        // all'esterno la facciata parte dal piano terra: sotto c'è il basamento
+        const from = !record ? bottom : lowest > ground - 0.35 ? lowest - 0.3 : ground - 0.3;
+        const v0 = (from - ground) / th;
         const v1 = (top - ground) / th;
-        wb.quad([x1, bottom, z1], [x2, bottom, z2], [x2, top, z2], [x1, top, z1], [u0, v0], [u1, v0], [u1, v1], [u0, v1], wallColor, nrm);
+        wb.quad([x1, from, z1], [x2, from, z2], [x2, top, z2], [x1, top, z1], [u0, v0], [u1, v0], [u1, v1], [u0, v1], wallColor, nrm);
       }
     };
     addWalls(outer, eaveY, true);
     // i cortili hanno verso opposto: area positiva, così i muri guardano dentro il cortile
     for (const h of holes) addWalls(signedArea(h) < 0 ? h.slice().reverse() : h, eaveY, false);
 
-    // zoccolo: fascia più scura alla base dei muri intonacati, appena sporgente
-    if (plastered || facade === 'chiesa') {
-      const zh = facade === 'palazzina' ? 0.9 : 0.6;
-      const zc = h4 < 0.5 ? wallColor.clone().multiplyScalar(0.8) : new THREE.Color(0xbdb7ab);
+    // zoccolo: fascia più scura alla base dei muri intonacati, appena sporgente; sui pendii diventa
+    // il basamento in pietra che scende fino al terreno a valle (in tutti gli edifici)
+    const zocc = plastered || facade === 'chiesa';
+    {
+      const zh = !zocc ? 0.02 : facade === 'palazzina' ? 0.9 : 0.6;
+      const stone = new THREE.Color(h3 < 0.5 ? 0xb4ac9c : 0xc2b6a2);
+      const zc = !zocc ? stone : h4 < 0.5 ? wallColor.clone().multiplyScalar(0.8) : new THREE.Color(0xbdb7ab);
       const uv = blankUv();
       for (let i = 0; i < outer.length; i++) {
         const [x1, z1] = outer[i];
@@ -452,7 +470,21 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
         const d = 0.035;
         const a: V3 = [x1 - ex * d - ez * d, bottom, z1 - ez * d + ex * d];
         const b: V3 = [x2 + ex * d - ez * d, bottom, z2 + ez * d + ex * d];
-        wb.quad(a, b, [b[0], ground + zh, b[2]], [a[0], ground + zh, a[2]], uv[0], uv[1], uv[2], uv[3], zc, [-ez, 0, ex]);
+        const nrm: V3 = [-ez, 0, ex];
+        if (zocc) wb.quad([a[0], ground - 0.3, a[2]], [b[0], ground - 0.3, b[2]], [b[0], ground + zh, b[2]], [a[0], ground + zh, a[2]], uv[0], uv[1], uv[2], uv[3], zc, nrm);
+        // sotto il piano terra: basamento in pietra, visibile a valle sui pendii
+        if (lowest > ground - 0.35) continue; // in piano il basamento resta sottoterra
+        const s = 0.06;
+        const top = ground - 0.25;
+        const a2: V3 = [a[0] - ez * s, bottom, a[2] + ex * s];
+        const b2: V3 = [b[0] - ez * s, bottom, b[2] + ex * s];
+        const u0 = (x1 * ex + z1 * ez) / STONE_TILE;
+        const u1 = u0 + (len + 2 * d) / STONE_TILE;
+        const v0 = bottom / STONE_TILE;
+        const v1 = top / STONE_TILE;
+        basements.quad(a2, b2, [b2[0], top, b2[2]], [a2[0], top, a2[2]], [u0, v0], [u1, v0], [u1, v1], [u0, v1], stone, nrm);
+        // copertina del basamento
+        wb.quad([a2[0], top, a2[2]], [b2[0], top, b2[2]], [b[0], top, b[2]], [a[0], top, a[2]], uv[0], uv[1], uv[2], uv[3], zocc ? zc : stone, [0, 1, 0]);
       }
     }
 
@@ -572,9 +604,17 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
       );
     }
 
-    // tetto
+    // tetto: a falde su piante rettangolari e su quelle ad angoli retti (a L, a T, a U), piano sulle altre
     const fill = Math.abs(area) / (4 * obox.L * obox.W);
-    const kind = holes.length ? 'flat' : chooseRoof(info, fill, obox, hash2(idx, 5));
+    const baseKind = holes.length ? 'flat' : roofStyle(info, hash2(idx, 5));
+    const tagged = info.roofShape !== undefined && info.roofShape !== 'flat';
+    let rects: RoofRect[] = [];
+    if (baseKind !== 'flat') {
+      const single: RoofRect[] = [{ ...obox, pitch: 1, hidden: [false, false] }];
+      rects = fill >= 0.9 ? single : (roofPlan(outer, obox) ?? (fill >= 0.82 || tagged ? single : []));
+      if (!tagged && rects.some((r) => r.W > 14)) rects = [];
+    }
+    const kind: RoofKind = rects.length ? baseKind : 'flat';
     const metal = info.roofMaterial === 'metal' || (info.roofMaterial !== 'roof_tiles' && (style === 'industrial' || (style === 'shed' && facade === 'assi' && h2 > 0.5)));
     if (kind === 'flat') {
       const roofColor = parseColor(info.roofColor, FLAT_ROOFS[Math.floor(h2 * FLAT_ROOFS.length)]);
@@ -610,90 +650,95 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
       const roofPal = metal ? METAL_ROOFS : COPPI;
       const roofColor = parseColor(info.roofColor, roofPal[Math.floor(h2 * roofPal.length)]);
       const rb = metal ? roofsMetal : roofsTiled;
-      const tan = PITCH[style];
       // sporto di gronda: le case venete hanno la "linda" larga
       const o = style === 'industrial' ? 0.3 : style === 'shed' ? 0.45 : style === 'church' ? 0.4 : style === 'block' ? 0.6 : 0.75;
-      const { cx, cz, ux, uz, L, W } = obox;
-      const vx = -uz;
-      const vz = ux;
-      const P = (u: number, v: number, y: number): V3 => [cx + u * ux + v * vx, y, cz + u * uz + v * vz];
-      const ye = eaveY - tan * o;
-      const yr = eaveY + tan * W;
-      const slope = Math.sqrt(1 + tan * tan); // lunghezza della falda per metro orizzontale
-      const R = kind === 'gable' ? L + o : Math.max(0, L - W);
-      const up: V3 = [0, 1, 0];
-      for (const sv of [1, -1]) {
-        // falde lunghe (trapezi nel tetto a padiglione, rettangoli in quello a capanna)
-        const e1 = P(-L - o, sv * (W + o), ye);
-        const e2 = P(L + o, sv * (W + o), ye);
-        const r2 = P(R, 0, yr);
-        const r1 = P(-R, 0, yr);
-        const sl = (W + o) * slope;
-        rb.quad(e1, e2, r2, r1, [(-L - o) / 1, 0], [(L + o) / 1, 0], [R, sl], [-R, sl], roofColor, up);
-      }
-      // cornicione sotto la gronda: sottogronda piano e frontalino
       const fh = metal ? 0.1 : 0.18;
       const uvb = blankUv();
-      const soffit = (a: V3, b: V3, c: V3, d: V3) => wb.quad(a, b, c, d, uvb[0], uvb[1], uvb[2], uvb[3], trim, [0, -1, 0]);
-      for (const sv of [1, -1]) {
-        soffit(P(-L - o, sv * W, ye - fh), P(L + o, sv * W, ye - fh), P(L + o, sv * (W + o), ye - fh), P(-L - o, sv * (W + o), ye - fh));
-        const a = P(-L - o, sv * (W + o), ye - fh);
-        const b = P(L + o, sv * (W + o), ye - fh);
-        wb.quad(a, b, [b[0], ye, b[2]], [a[0], ye, a[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [sv * vx, 0, sv * vz]);
-      }
+      const up: V3 = [0, 1, 0];
       const ridgeColor = roofColor.clone().multiplyScalar(0.88);
-      if (kind === 'hip') {
-        for (const su of [1, -1]) {
-          const e1 = P(su * (L + o), -(W + o), ye);
-          const e2 = P(su * (L + o), W + o, ye);
-          const r = P(su * R, 0, yr);
-          const sl = (L + o - R) * slope;
-          rb.tri(e1, e2, r, [-(W + o), 0], [W + o, 0], [0, sl], roofColor, up);
-          soffit(P(su * L, -(W + o), ye - fh), P(su * L, W + o, ye - fh), P(su * (L + o), W + o, ye - fh), P(su * (L + o), -(W + o), ye - fh));
-          const a = P(su * (L + o), -(W + o), ye - fh);
-          const b = P(su * (L + o), W + o, ye - fh);
-          wb.quad(a, b, [b[0], ye, b[2]], [a[0], ye, a[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [su * ux, 0, su * uz]);
-          // displuvi: i coppi di colmo scendono fino agli angoli
-          if (!metal) for (const sv of [1, -1]) ridgeLine(rb, P(su * (L + o), sv * (W + o), ye), r, ridgeColor);
+      const soffit = (a: V3, b: V3, c: V3, d: V3) => wb.quad(a, b, c, d, uvb[0], uvb[1], uvb[2], uvb[3], trim, [0, -1, 0]);
+      rects.forEach((rect, ri) => {
+        const tan = PITCH[style] * rect.pitch;
+        const { cx, cz, ux, uz, L, W } = rect;
+        const vx = -uz;
+        const vz = ux;
+        const P = (u: number, v: number, y: number): V3 => [cx + u * ux + v * vx, y, cz + u * uz + v * vz];
+        const ye = eaveY - tan * o;
+        const yr = eaveY + tan * W;
+        const slope = Math.sqrt(1 + tan * tan); // lunghezza della falda per metro orizzontale
+        // testate: a capanna (timpano) o a padiglione; quelle dentro un'altra falda sempre a padiglione
+        const gableEnd = (k: 0 | 1) => kind === 'gable' && !rect.hidden[k];
+        const R0 = gableEnd(0) ? L + o : Math.max(0, L - W);
+        const R1 = gableEnd(1) ? L + o : Math.max(0, L - W);
+        for (const sv of [1, -1]) {
+          // falde lunghe (trapezi nel tetto a padiglione, rettangoli in quello a capanna)
+          const e1 = P(-L - o, sv * (W + o), ye);
+          const e2 = P(L + o, sv * (W + o), ye);
+          const r2 = P(R1, 0, yr);
+          const r1 = P(-R0, 0, yr);
+          const sl = (W + o) * slope;
+          rb.quad(e1, e2, r2, r1, [-L - o, 0], [L + o, 0], [R1, sl], [-R0, sl], roofColor, up);
+          // cornicione sotto la gronda: sottogronda piano e frontalino
+          soffit(P(-L - o, sv * W, ye - fh), P(L + o, sv * W, ye - fh), P(L + o, sv * (W + o), ye - fh), P(-L - o, sv * (W + o), ye - fh));
+          const a = P(-L - o, sv * (W + o), ye - fh);
+          const b = P(L + o, sv * (W + o), ye - fh);
+          wb.quad(a, b, [b[0], ye, b[2]], [a[0], ye, a[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [sv * vx, 0, sv * vz]);
         }
-      } else {
-        for (const su of [1, -1]) {
-          // timpani: triangoli di muro alle due testate
-          const a = P(su * L, -W, eaveY);
-          const b = P(su * L, W, eaveY);
-          const c = P(su * L, 0, yr);
-          const v0 = (eaveY - ground) / th;
-          const v1 = (yr - ground) / th;
-          wb.tri(a, b, c, [0, v0], [(2 * W) / tw, v0], [W / tw, v1], wallColor, [su * ux, 0, su * uz]);
-          // tavole di testata lungo le falde (sotto il bordo del tetto)
-          for (const sv of [1, -1]) {
-            const e = P(su * (L + o), sv * (W + o), ye);
-            const r = P(su * (L + o), 0, yr);
-            wb.quad(e, r, [r[0], yr - fh, r[2]], [e[0], ye - fh, e[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [su * ux, 0, su * uz]);
+        for (const k of [0, 1] as const) {
+          const su = k ? 1 : -1;
+          const R = k ? R1 : R0;
+          if (!gableEnd(k)) {
+            const e1 = P(su * (L + o), -(W + o), ye);
+            const e2 = P(su * (L + o), W + o, ye);
+            const r = P(su * R, 0, yr);
+            const sl = (L + o - R) * slope;
+            rb.tri(e1, e2, r, [-(W + o), 0], [W + o, 0], [0, sl], roofColor, up);
+            if (rect.hidden[k]) continue; // testata nascosta sotto l'altra falda
+            soffit(P(su * L, -(W + o), ye - fh), P(su * L, W + o, ye - fh), P(su * (L + o), W + o, ye - fh), P(su * (L + o), -(W + o), ye - fh));
+            const a = P(su * (L + o), -(W + o), ye - fh);
+            const b = P(su * (L + o), W + o, ye - fh);
+            wb.quad(a, b, [b[0], ye, b[2]], [a[0], ye, a[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [su * ux, 0, su * uz]);
+            // displuvi: i coppi di colmo scendono fino agli angoli
+            if (!metal) for (const sv of [1, -1]) ridgeLine(rb, P(su * (L + o), sv * (W + o), ye), r, ridgeColor);
+          } else {
+            // timpano: triangolo di muro alla testata
+            const a = P(su * L, -W, eaveY);
+            const b = P(su * L, W, eaveY);
+            const c = P(su * L, 0, yr);
+            const v0 = (eaveY - ground) / th;
+            const v1 = (yr - ground) / th;
+            wb.tri(a, b, c, [0, v0], [(2 * W) / tw, v0], [W / tw, v1], wallColor, [su * ux, 0, su * uz]);
+            // tavole di testata lungo le falde (sotto il bordo del tetto)
+            for (const sv of [1, -1]) {
+              const e = P(su * (L + o), sv * (W + o), ye);
+              const r = P(su * (L + o), 0, yr);
+              wb.quad(e, r, [r[0], yr - fh, r[2]], [e[0], ye - fh, e[2]], uvb[0], uvb[1], uvb[2], uvb[3], trim, [su * ux, 0, su * uz]);
+            }
           }
         }
-      }
-      if (!metal) ridgeLine(rb, P(-R, 0, yr), P(R, 0, yr), ridgeColor);
+        if (!metal) ridgeLine(rb, P(-R0, 0, yr), P(R1, 0, yr), ridgeColor);
 
-      // comignoli: nelle case e nelle palazzine, sulla falda vicino al colmo
-      if (!metal && (style === 'house' || style === 'block')) {
-        const count = style === 'block' ? 2 : L > 7 && h3 > 0.5 ? 2 : 1;
-        for (let k = 0; k < count; k++) {
-          const hk = hash2(idx, 20 + k);
-          const sv = hash2(idx, 30 + k) < 0.5 ? 1 : -1;
-          const vv = sv * W * (0.25 + 0.25 * hk);
-          const span = kind === 'hip' ? R + (W - Math.abs(vv)) : L;
-          const uu = (count === 2 ? (k ? 0.55 : -0.55) : hk - 0.5) * span * 0.8;
-          const yRoof = yr - tan * Math.abs(vv);
-          const s = style === 'block' ? 0.35 : 0.28;
-          const top = Math.max(yr + 0.5, yRoof + 1.1);
-          const [ccx, , ccz] = P(uu, vv, 0);
-          box(wb, ccx, ccz, ux, uz, s, s, yRoof - 0.4, top, wallColor, { top: false });
-          // aperture sotto il cappello e cappello di coppi
-          box(wb, ccx, ccz, ux, uz, s * 0.98, s * 0.98, top, top + 0.22, dark, { top: false });
-          box(rb, ccx, ccz, ux, uz, s + 0.12, s + 0.12, top + 0.22, top + 0.32, roofColor, { top: true, bottom: true });
+        // comignoli: nelle case e nelle palazzine, sulla falda del corpo principale vicino al colmo
+        if (ri === 0 && !metal && (style === 'house' || style === 'block')) {
+          const count = style === 'block' ? 2 : L > 7 && h3 > 0.5 ? 2 : 1;
+          const Rm = Math.min(R0, R1);
+          for (let c = 0; c < count; c++) {
+            const hk = hash2(idx, 20 + c);
+            const sv = hash2(idx, 30 + c) < 0.5 ? 1 : -1;
+            const vv = sv * W * (0.25 + 0.25 * hk);
+            const span = kind === 'hip' ? Rm + (W - Math.abs(vv)) : L;
+            const uu = (count === 2 ? (c ? 0.55 : -0.55) : hk - 0.5) * span * 0.8;
+            const yRoof = yr - tan * Math.abs(vv);
+            const s = style === 'block' ? 0.35 : 0.28;
+            const top = Math.max(yr + 0.5, yRoof + 1.1);
+            const [ccx, , ccz] = P(uu, vv, 0);
+            box(wb, ccx, ccz, ux, uz, s, s, yRoof - 0.4, top, wallColor, { top: false });
+            // aperture sotto il cappello e cappello di coppi
+            box(wb, ccx, ccz, ux, uz, s * 0.98, s * 0.98, top, top + 0.22, dark, { top: false });
+            box(rb, ccx, ccz, ux, uz, s + 0.12, s + 0.12, top + 0.22, top + 0.32, roofColor, { top: true, bottom: true });
+          }
         }
-      }
+      });
     }
   }
 
@@ -712,6 +757,8 @@ export function makeBuildings(features: Feature[], hf: Heightfield): Buildings |
     group.add(new THREE.Mesh(metalRoofs, new THREE.MeshLambertMaterial({ map: makeMetalRoofTexture(), vertexColors: true, side: THREE.DoubleSide })));
   const flat = roofsFlat.build();
   if (flat) group.add(new THREE.Mesh(flat, new THREE.MeshLambertMaterial({ map: makeFlatRoofTexture(), vertexColors: true })));
+  const base = basements.build();
+  if (base) group.add(new THREE.Mesh(base, new THREE.MeshLambertMaterial({ map: makeStoneTexture(), vertexColors: true })));
   const rail = railings.build();
   if (rail)
     group.add(new THREE.Mesh(rail, new THREE.MeshLambertMaterial({ map: makeRailingTexture(), alphaTest: 0.5, side: THREE.DoubleSide })));

@@ -148,6 +148,7 @@ export class Game {
   private omap: OrienteeringMap | null = null;
   private mapOpen = false;
   private mapEl = document.getElementById('omap')!;
+  private debugCam: number[] | null = null;
   private grass: GrassField | null = null;
   private mapView = new MapView();
   private waypoints = new Waypoints();
@@ -242,6 +243,11 @@ export class Game {
           this.player.yaw = yaw;
           this.player.pitch = pitch;
         },
+        /** Camera libera (solo per le foto di controllo); senza argomenti torna al giocatore. */
+        fly: (x?: number, y?: number, z?: number, yaw = 0, pitch = 0) => {
+          this.debugCam = x === undefined ? null : [x, y!, z!, yaw, pitch];
+        },
+        ground: (x: number, z: number) => this.world?.hf.heightAt(x, z),
         stamina: (v: number) => {
           if (this.player) this.player.stamina = v;
         },
@@ -779,6 +785,11 @@ export class Game {
       this.drawCompass();
     }
     this.pipeline.setAo(this.phase === 'ground' || (this.phase === 'paused' && this.pausedFrom === 'ground'));
+    if (this.debugCam) {
+      const [x, y, z, yaw, pitch] = this.debugCam;
+      this.camera.position.set(x, y, z);
+      this.camera.rotation.set(pitch, yaw, 0);
+    }
     if (QUALITY === 'leggera') this.renderer.shadowMap.needsUpdate = (this.frameNo = (this.frameNo + 1) % 2) === 0;
     this.pipeline.render(dt);
   }
