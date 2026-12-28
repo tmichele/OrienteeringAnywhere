@@ -953,3 +953,11 @@ body.touch-ui #prompt {
     font-size: 0.95rem;
   }
 }
+
+/* nel menu il pulsante per partire resta sempre in vista, anche su schermi bassi dove il pannello scorre */
+#menu #start {
+  position: sticky;
+  bottom: 10px;
+  z-index: 2;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
