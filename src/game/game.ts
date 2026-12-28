@@ -81,7 +81,8 @@ const OVERCAST = new THREE.Color(0xc4c9ce);
 /** Azzurro allo zenit, col sereno e col coperto. */
 const ZENITH = new THREE.Color(0x5b8cc8);
 const ZENITH_OVERCAST = new THREE.Color(0xa4adb6);
-const SUN_INTENSITY = 2.2;
+// sole più forte e cielo più tenue: ombre più nette, a parità di luminosità complessiva
+const SUN_INTENSITY = 2.6;
 const WIN_DISTANCE = 3.5;
 const VFOV = 60; // campo visivo verticale a terra, simile a quello umano su uno schermo
 /** Foschia atmosferica: lieve da vicino, i rilievi più lontani sfumano nel cielo. */
@@ -200,8 +201,8 @@ export class Game {
     if (QUALITY === 'leggera') this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     this.scene.background = this.sky;
     this.scene.fog = new THREE.Fog(this.sky, HAZE_NEAR, HAZE_FAR);
-    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x66704a, 1.8);
-    const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
+    const hemi = new THREE.HemisphereLight(0xe4f0ff, 0x66704a, 1.45);
+    const sun = new THREE.DirectionalLight(0xfff1dc, SUN_INTENSITY);
     sun.position.set(-0.6, 1, 0.45);
     this.sunDir.copy(sun.position).normalize();
     sun.castShadow = true;
@@ -311,7 +312,8 @@ export class Game {
     const onGround = this.phase === 'ground' || (this.phase === 'paused' && this.pausedFrom === 'ground');
     const [x, z] = p && onGround ? [p.x, p.z] : [this.camera.position.x, this.camera.position.z];
     const shade = this.weather.update(t, dt, x, z, this.camera.position);
-    this.sunLight.intensity = SUN_INTENSITY * (1 - 0.8 * shade);
+    // sotto una nuvola il sole cala ma non sparisce: le ombre restano, più tenui
+    this.sunLight.intensity = SUN_INTENSITY * (1 - 0.6 * shade);
     // la mappa delle ombre segue il giocatore (o il punto sotto la camera), a passi di un texel: niente tremolii
     const texel = (2 * SHADOW_HALF) / this.sunLight.shadow.mapSize.x;
     const gx = Math.round(x / texel) * texel;
