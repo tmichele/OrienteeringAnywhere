@@ -96,6 +96,12 @@ cappello, poggiolo con la ringhiera sopra l'ingresso; palazzine con i balconi; c
 barchesse e fienili con gli archi; capannoni in pannelli di cemento o in lamiera; chiese con il portale.
 Ogni muro ha un numero intero di finestre (nessuna resta tagliata negli spigoli) e la porta sta tra due finestre.
 
+**Strade:** quelle asfaltate (dai tag OSM `surface`, `tracktype` o, se mancano, dal tipo di strada) hanno una
+carreggiata vera che segue il terreno: asfalto con la grana, i rappezzi, le crepe e le fasce lucide del
+passaggio delle ruote, bordi sbrecciati sulla banchina di ghiaino e segnaletica bianca (corsie in
+autostrada, mezzeria tratteggiata e margini su statali e provinciali, solo margini sulle comunali); le
+strade pedonali e i selciati sono in porfido. Le strade bianche restano di ghiaino.
+
 **Modalità di partenza** (si sceglie nel menu):
 
 - **col paracadute** (facilitata): durante la discesa si vede dall'alto tutta l'area con la lanterna, e si

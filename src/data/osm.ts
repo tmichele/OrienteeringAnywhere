@@ -194,7 +194,7 @@ export function parseOsm(data: OsmResponse, proj: LocalProjection): Feature[] {
         pushArea(tags, [g]);
       } else if (isLinear && tags.area !== 'yes') {
         const ln = classifyLine(tags);
-        if (ln) out.push({ kind: 'line', cover: ln.cover, width: ln.width, pts: toPts(g), bridge: ln.bridge, ford: ln.ford });
+        if (ln) out.push({ kind: 'line', cover: ln.cover, width: ln.width, pts: toPts(g), bridge: ln.bridge, ford: ln.ford, paving: ln.paving });
       } else if (closed && tags.area === 'yes' && tags.highway) {
         pushArea({ landuse: 'residential' }, [g]); // piazze pedonali, parcheggi
       }

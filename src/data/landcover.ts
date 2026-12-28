@@ -123,9 +123,11 @@ export function classifyArea(t: Tags): Cover | null {
 }
 
 /** Classifica una linea (strada, corso d'acqua, parete) e ne stima la larghezza in metri. */
-export function classifyLine(t: Tags): { cover: Cover; width: number; bridge?: boolean; ford?: boolean } | null {
+export function classifyLine(t: Tags): { cover: Cover; width: number; bridge?: boolean; ford?: boolean; paving?: Paving } | null {
   if (t.tunnel && t.tunnel !== 'no') return null;
-  const r = classifyLineBase(t);
+  const base = classifyLineBase(t);
+  const paving = base && t.highway ? pavingOf(t) : undefined;
+  const r = base && paving ? { ...base, paving } : base;
   if (r && t.highway && t.bridge && t.bridge !== 'no') return { ...r, bridge: true };
   if (r && t.highway && (t.ford === 'yes' || t.ford === 'stepping_stones')) return { ...r, bridge: true, ford: true };
   return r;
@@ -223,6 +225,57 @@ export interface LineFeature {
   bridge?: boolean;
   /** Guado: si passa nell'alveo, a livello dell'acqua (niente impalcato). */
   ford?: boolean;
+  /** Fondo pavimentato (asfalto, cemento, porfido): la strada ha la sua carreggiata 3D con la segnaletica. */
+  paving?: Paving;
+}
+
+/**
+ * Pavimentazione e segnaletica di una strada: autostrada (corsie), statale/provinciale (mezzeria
+ * tratteggiata e margini), comunale (solo margini), locale (niente strisce), porfido (cubetti).
+ */
+export type Paving = 'autostrada' | 'statale' | 'comunale' | 'locale' | 'porfido';
+
+const PAVED = new Set(['asphalt', 'paved', 'concrete', 'concrete:plates', 'concrete:lanes', 'chipseal', 'metal']);
+const SETTS = new Set(['paving_stones', 'sett', 'cobblestone', 'unhewn_cobblestone', 'bricks', 'stone']);
+
+/** Che pavimentazione ha una strada, dai tag OSM (surface, tracktype) o, se mancano, dal tipo. */
+export function pavingOf(t: Tags): Paving | undefined {
+  const h = t.highway;
+  if (!h) return undefined;
+  const s = t.surface;
+  if (s && SETTS.has(s)) return 'porfido';
+  const unpaved = s ? !PAVED.has(s) : undefined;
+  if (unpaved) return undefined;
+  switch (h) {
+    case 'motorway':
+    case 'trunk':
+    case 'motorway_link':
+    case 'trunk_link':
+      return 'autostrada';
+    case 'primary':
+    case 'primary_link':
+    case 'secondary':
+    case 'secondary_link':
+    case 'tertiary':
+    case 'tertiary_link':
+      return 'statale';
+    case 'unclassified':
+      return 'comunale';
+    case 'pedestrian':
+      return s ? 'locale' : 'porfido';
+    case 'residential':
+    case 'living_street':
+    case 'service':
+    case 'road':
+      return 'locale';
+    case 'track':
+      // carrareccia asfaltata o cementata (tracktype=grade1, surface=asphalt…)
+      return s || t.tracktype === 'grade1' ? 'locale' : undefined;
+    case 'cycleway':
+      return s ? 'locale' : undefined;
+    default:
+      return s ? 'locale' : undefined;
+  }
 }
 
 export type Feature = AreaFeature | LineFeature;

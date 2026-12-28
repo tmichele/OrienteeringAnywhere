@@ -13,6 +13,7 @@ import { makeRoom } from '../world/room';
 import { makeVehicleModel, vehicleMaterial } from '../world/vehicleModels';
 import { Weather } from '../world/weather';
 import { makeBridges } from '../world/bridges';
+import { makeRoads } from '../world/roads';
 import { makePoiModels, poiGround } from '../world/landmarkModels';
 import type { Poi } from '../data/landmarks';
 import { makeFarTerrain, makeTerrainMesh, waterTime } from '../world/terrain';
@@ -515,6 +516,9 @@ export class Game {
     this.worldRoot.add(makeTerrainMesh(data.hf, data.grid, data.water));
     const bridges = makeBridges(data.bridges.decks, data.hf);
     if (bridges) this.worldRoot.add(bridges);
+    // carreggiate d'asfalto (e porfido) con la segnaletica, sopra il terreno spianato
+    const roads = makeRoads(data.features, data.hf);
+    if (roads) this.worldRoot.add(roads);
     if (data.far) this.worldRoot.add(makeFarTerrain(data.far, data.hf));
     this.reach = new Reachability(data.grid, data.area.radius);
     this.clutter = new Clutter(data.hf, data.grid, LOW_END);

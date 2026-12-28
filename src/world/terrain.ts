@@ -78,7 +78,9 @@ export function groundColor(cover: Cover, wx: number, wz: number, cx: number, cz
       c = mix([46, 86, 112], [60, 104, 128], N(wx, wz, 25, 24));
       break;
     case Cover.ROAD:
-      c = mix([86, 86, 88], [100, 99, 98], N(wx, wz, 4, 25));
+      // sotto le carreggiate pavimentate (che hanno la loro geometria) resta la banchina di ghiaino;
+      // le strade bianche sono tutte così
+      c = mix([138, 130, 112], [118, 112, 98], N(wx, wz, 4, 25));
       break;
     case Cover.TRACK:
       c = mix([160, 138, 102], [140, 128, 92], N(wx, wz, 5, 26));
@@ -145,9 +147,8 @@ export function detailClass(c: Cover): number {
     case Cover.PATH:
     case Cover.ROCK:
     case Cover.CLIFF:
-      return 2;
     case Cover.ROAD:
-      return 3;
+      return 2;
     case Cover.FARMLAND:
       return 4;
     case Cover.WATER:
