@@ -942,6 +942,15 @@ body.touch-ui #prompt {
     bottom: 262px;
     max-width: 86vw;
   }
+
+  /* pulsante contestuale (Entra, Sali, Arrampicati…) sopra i messaggi, rilevamento del binocolo sopra i pulsanti */
+  body.touch-ui .touch-action {
+    bottom: 330px;
+  }
+
+  body.touch-ui #bino-bearing {
+    bottom: 262px;
+  }
 }
 
 @media (max-width: 640px) {
