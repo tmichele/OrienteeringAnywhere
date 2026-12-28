@@ -371,10 +371,12 @@ export class MapView {
     g.fillRect(0, 0, W, H);
     if (k > 0.5) this.drawCrosshair(g, W / 2, H / 2, k);
     else if (this.curFromStick && this.cur) this.drawCrosshair(g, this.cur[0], this.cur[1], 1);
-    g.fillStyle = `rgba(30,30,30,${0.75 * k})`;
+    // livello di zoom sotto i pulsanti + e − (in basso c'è la barra della stamina)
+    const zb = document.querySelector('.omap-zoom')?.getBoundingClientRect();
+    g.fillStyle = `rgba(30,30,30,${0.8 * k})`;
     g.font = 'bold 13px system-ui, sans-serif';
     g.textAlign = 'center';
-    g.fillText(`${this.zoom.toFixed(1).replace('.', ',')}×`, W / 2, H - 14);
+    g.fillText(`${this.zoom.toFixed(1).replace('.', ',')}×`, zb ? zb.left + zb.width / 2 : W - 37, zb ? zb.bottom + 20 : H / 2 + 80);
   }
 
   private drawCrosshair(g: CanvasRenderingContext2D, x: number, y: number, a: number): void {
