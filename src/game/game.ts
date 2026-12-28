@@ -926,7 +926,9 @@ export class Game {
 
     if (m.kind === 'walk') {
       // leggendo la mappa si cammina soltanto
-      p.update(dt, this.mapOpen ? { ...inp, run: false, jump: false } : inp);
+      // con la carta davanti agli occhi (mappa ingrandita) ci si ferma
+      const reading = this.mapOpen && this.mapView.zoom > 1.35;
+      p.update(dt, this.mapOpen ? { ...inp, run: false, jump: false, ...(reading ? { moveX: 0, moveY: 0 } : {}) } : inp);
       cam.position.set(p.x, p.y + p.bob, p.z);
       if (p.splashed) this.flash('Splash! Salto troppo corto: torni sulla riva');
       if (p.airborne) {

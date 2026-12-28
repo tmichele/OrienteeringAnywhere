@@ -1036,3 +1036,15 @@ body.touch-ui #bino-bearing {
   top: 64px;
   bottom: auto;
 }
+
+/* mappa ingrandita (occhio vicino alla carta): via bussola, tempo, stamina, messaggi e pulsanti;
+   resta solo «Mappa» per chiuderla */
+body:has(#omap.zoomed:not(.hidden)) #hud > :not(#wake),
+body:has(#omap.zoomed:not(.hidden)) #touch button:not(.touch-map) {
+  visibility: hidden;
+}
+
+/* con la mappa aperta si cammina soltanto (la stamina si ricarica): la barra non copre la legenda */
+body:has(#omap:not(.hidden)) #stamina {
+  visibility: hidden;
+}
