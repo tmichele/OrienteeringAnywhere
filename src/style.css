@@ -952,6 +952,12 @@ body.touch-ui #prompt {
     transform: translateX(-50%);
     font-size: 0.95rem;
   }
+
+  /* il messaggio della caduta sotto la quota */
+  #msg.top {
+    top: 92px;
+    max-width: 80vw;
+  }
 }
 
 /* nel menu il pulsante per partire resta sempre in vista, anche su schermi bassi dove il pannello scorre */
