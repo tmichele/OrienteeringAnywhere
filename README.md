@@ -123,6 +123,13 @@ pendii ripidi affiorano terra e roccia.
 La lanterna è sempre raggiungibile dal punto di partenza. Attorno all'area di gioco si vedono le colline
 reali fino a ~12 km. A fine partita vedi dall'alto il percorso che hai fatto.
 
+**Gare, sfide e classifica:** alla prima visita il gioco chiede il nome. Ogni partita è una gara: area,
+lanterna, meteo e partenza dipendono da un seme, quindi chi apre il link della gara («Sfida qualcuno:
+condividi la gara» a fine partita, o la copia del link) ritrova esattamente la stessa sfida. Chi trova la
+lanterna entra nella classifica della gara; «Classifica delle gare» nel menu elenca le gare più giocate e
+più recenti, con il record e i tempi, e si può giocarle subito. La classifica è online (Firestore) se il
+progetto Firebase è configurato, altrimenti resta sul dispositivo.
+
 ## Comandi
 
 | | Joypad | Tastiera e mouse |
@@ -165,7 +172,19 @@ Struttura:
   tipi di suolo e griglia del terreno (`landcover.ts`)
 - `src/world/` – costruzione della scena 3D: terreno, vegetazione, edifici, lanterna
 - `src/game/` – logica di gioco: input (joypad/tastiera), movimento, posizionamento, fasi della partita
-- `src/ui/` – mappa di selezione (Leaflet)
+- `src/ui/` – mappa di selezione (Leaflet), nome del giocatore, classifiche
+- `src/net/` – gare (seme, link) e classifica (Firestore via REST, o sul dispositivo)
+
+### Classifica online (Firebase)
+
+1. Su [console.firebase.google.com](https://console.firebase.google.com) crea un progetto (Analytics non serve).
+2. *Build › Firestore Database › Crea database*, in modalità produzione, sede in Europa (es. `eur3`).
+3. Nella scheda *Regole* incolla il contenuto di [`firestore.rules`](firestore.rules) e pubblica.
+4. *Impostazioni progetto › Le tue app › Web (`</>`)*: registra l'app e copia `apiKey` e `projectId` in
+   `src/net/config.ts` (sono valori pubblici: i permessi li danno le regole).
+
+Gli indici di Firestore creati in automatico bastano. I tempi vengono dal browser di chi gioca: le regole
+impediscono di modificare o cancellare i tempi e i record, ma non possono verificare che un tempo sia vero.
 
 ## Dati e crediti
 

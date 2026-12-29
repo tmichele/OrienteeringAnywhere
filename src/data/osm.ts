@@ -38,6 +38,7 @@ export function buildQuery(b: BBox): string {
   node["historic"~"^(wayside_shrine|wayside_cross|memorial|monument|tower)$"]${bb};
   node["amenity"="place_of_worship"]${bb};
   node["natural"="peak"]${bb};
+  node["place"~"^(city|town|village|hamlet|suburb|quarter|neighbourhood|locality)$"](around:4000,${((b.south + b.north) / 2).toFixed(6)},${((b.west + b.east) / 2).toFixed(6)});
 );
 out geom;`;
 }
@@ -207,4 +208,24 @@ export function parseOsm(data: OsmResponse, proj: LocalProjection): Feature[] {
     }
   }
   return out;
+}
+
+const PLACE_WEIGHT: Record<string, number> = { city: 5, town: 4, village: 3, suburb: 2.5, quarter: 2, hamlet: 1.6, neighbourhood: 1.3, locality: 1 };
+
+/** Nome del centro abitato di riferimento: il più vicino, preferendo paesi e città alle località. */
+export function placeName(osm: OsmResponse | null, lat: number, lon: number): string | null {
+  let best: string | null = null;
+  let bestScore = Infinity;
+  for (const e of osm?.elements ?? []) {
+    if (e.type !== 'node' || !e.tags?.place || !e.tags.name || e.lat === undefined || e.lon === undefined) continue;
+    const w = PLACE_WEIGHT[e.tags.place];
+    if (!w) continue;
+    const d = Math.hypot((e.lat - lat) * 111_000, (e.lon - lon) * 111_000 * Math.cos((lat * Math.PI) / 180));
+    const score = (d + 200) / w;
+    if (score < bestScore) {
+      bestScore = score;
+      best = e.tags.name;
+    }
+  }
+  return best;
 }

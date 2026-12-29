@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { insideBBox, VENETO, type Area, type LatLon } from '../geo';
-import { graphicsQuality, startMode } from '../game/game';
+import { graphicsQuality, startMode, type StartMode } from '../game/game';
 
 /** Mappa di selezione: clic per scegliere il centro, cursore per il raggio. */
 export class Menu {
@@ -13,6 +13,8 @@ export class Menu {
   private info = document.getElementById('pick-info')!;
   private startBtn = document.getElementById('start') as HTMLButtonElement;
   center: LatLon | null = null;
+  /** Chiamata quando chi gioca cambia centro o raggio (la gara condivisa non vale più). */
+  onEdit: (() => void) | null = null;
 
   constructor(initial: Area | null, onStart: (a: Area) => void) {
     const bounds = L.latLngBounds([VENETO.south, VENETO.west], [VENETO.north, VENETO.east]);
@@ -35,17 +37,23 @@ export class Menu {
       this.map.fitBounds(bounds);
     }
 
-    this.map.on('click', (e: L.LeafletMouseEvent) => this.setCenter({ lat: e.latlng.lat, lon: e.latlng.lng }));
-    this.radiusInput.addEventListener('input', () => this.refresh());
+    this.map.on('click', (e: L.LeafletMouseEvent) => {
+      this.setCenter({ lat: e.latlng.lat, lon: e.latlng.lng });
+      this.onEdit?.();
+    });
+    this.radiusInput.addEventListener('input', () => {
+      this.refresh();
+      this.onEdit?.();
+    });
     const mode = document.getElementById('start-mode') as HTMLSelectElement;
     mode.value = startMode();
     const modeInfo = document.getElementById('start-mode-info')!;
-    const describeMode = () => {
+    const describeMode = (this.describeMode = () => {
       modeInfo.innerHTML =
         mode.value === 'risveglio'
           ? 'Apri gli occhi già a terra, in un punto a caso: la lanterna è segnata sulla carta, ma dove sei devi capirlo da te.'
           : 'Durante la caduta vedi <strong>dall’alto</strong> tutta l’area e la lanterna: memorizzale, a terra non potrai più.';
-    };
+    });
     describeMode();
     mode.addEventListener('change', () => {
       localStorage.setItem('oa-start', mode.value);
@@ -105,6 +113,23 @@ export class Menu {
       this.dot!.setLatLng(ll);
     }
     this.info.textContent = `Centro: ${this.center.lat.toFixed(5)}, ${this.center.lon.toFixed(5)}`;
+  }
+
+  private describeMode: () => void = () => {};
+
+  /** Con una gara condivisa la partenza è quella della gara (e non si cambia); null: quella scelta. */
+  lockMode(mode: StartMode | null): void {
+    const sel = document.getElementById('start-mode') as HTMLSelectElement;
+    sel.value = mode ?? startMode();
+    sel.disabled = mode !== null;
+    this.describeMode();
+  }
+
+  /** Mostra un'area (per esempio quella di una gara scelta in classifica). */
+  setArea(a: Area): void {
+    this.radiusInput.value = String(a.radius);
+    this.map.setView([a.center.lat, a.center.lon], 14);
+    this.setCenter(a.center);
   }
 
   invalidate(): void {

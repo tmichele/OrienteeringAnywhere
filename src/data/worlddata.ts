@@ -1,7 +1,7 @@
 import { LocalProjection, worldHalfSize, type Area } from '../geo';
 import { loadHeightfield, type Heightfield } from './elevation';
 import { CoverGrid, type Feature } from './landcover';
-import { fetchOsm, parseOsm } from './osm';
+import { fetchOsm, parseOsm, placeName } from './osm';
 import { extractPois, paintPois, type Poi } from './landmarks';
 import { Bridges, carveChannels, makeDecks, paintWater } from './rivers';
 import { gradeBuildings, gradeRoads } from './roads';
@@ -21,6 +21,8 @@ export interface WorldData {
   /** Punti di riferimento: chiese, campanili, capitelli, torri… */
   pois: Poi[];
   features: Feature[];
+  /** Paese o frazione di riferimento (dai nodi place di OpenStreetMap), se c'è. */
+  place: string | null;
   /** false se OpenStreetMap non era raggiungibile e il suolo è generico. */
   osmOk: boolean;
 }
@@ -101,5 +103,5 @@ export async function loadWorldData(area: Area, cb: LoadCallbacks, signal?: Abor
   const water = paintWater(features, grid.size, half);
   const orig = carveChannels(hf, water);
   const bridges = new Bridges(makeDecks(features, water, hf, orig));
-  return { area, proj, half, hf, far, grid, water, bridges, pois, features, osmOk: osm !== null };
+  return { area, proj, half, hf, far, grid, water, bridges, pois, features, osmOk: osm !== null, place: placeName(osm, area.center.lat, area.center.lon) };
 }

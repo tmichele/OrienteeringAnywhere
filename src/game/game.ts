@@ -144,6 +144,8 @@ export class Game {
   private steer = new THREE.Vector2();
   private elapsed = 0;
   private seed = Date.now() % 100000;
+  /** Seme e partenza della sfida in corso (per condividerla e per la classifica). */
+  raceSpec: { seed: number; mode: StartMode } = { seed: 0, mode: 'paracadute' };
   private worldRoot = new THREE.Group();
   private omap: OrienteeringMap | null = null;
   private mapOpen = false;
@@ -248,6 +250,11 @@ export class Game {
           this.debugCam = x === undefined ? null : [x, y!, z!, yaw, pitch];
         },
         ground: (x: number, z: number) => this.world?.hf.heightAt(x, z),
+        target: () => this.placement?.target,
+        /** Il cronometro (nel browser di prova i fotogrammi sono lenti e il tempo scorre poco). */
+        elapsed: (v: number) => {
+          this.elapsed = v;
+        },
         stamina: (v: number) => {
           if (this.player) this.player.stamina = v;
         },
@@ -628,12 +635,18 @@ export class Game {
     this.enterable = [];
   }
 
-  /** Nuova sfida: sceglie atterraggio e lanterna e avvia la caduta. */
-  start(): void {
+  /**
+   * Nuova sfida: sceglie atterraggio e lanterna e avvia la caduta. Con `race` (gara condivisa) seme e
+   * modo di partenza sono quelli dati, così chiunque ritrova la stessa lanterna e lo stesso meteo.
+   */
+  start(race?: { seed: number; mode: StartMode }): void {
     if (!this.world || !this.ground) return;
     const data = this.world;
-    const awake = startMode() === 'risveglio';
-    const rand = rng(this.seed++);
+    const seed = race?.seed ?? this.seed++;
+    const mode = race?.mode ?? startMode();
+    this.raceSpec = { seed, mode };
+    const awake = mode === 'risveglio';
+    const rand = rng(seed);
     // al risveglio si può essere ovunque nell'area, anche vicino al confine
     this.placement = choosePlacement(this.ground, rand, this.reach ?? undefined, awake ? 0.88 : 0.6);
     if (this.clutter) {
@@ -644,7 +657,7 @@ export class Game {
     this.crops?.reset();
     this.player = new Player(this.ground);
     this.setMode({ kind: 'walk' });
-    this.weather.reset(this.seed * 7 + 3, data.hf.max());
+    this.weather.reset(seed * 7 + 3, data.hf.max());
     const [tx, tz] = this.placement.target;
     const ty = data.hf.heightAt(tx, tz);
     this.flag.position.set(tx, ty, tz);

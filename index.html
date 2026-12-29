@@ -17,6 +17,12 @@
           Scegli un punto del Veneto e un raggio: boschi, campi, corsi d'acqua, strade e case vengono ricostruiti dai
           dati reali. Trova la lanterna con la carta da orienteering e la bussola, con gli occhi di una persona.
         </p>
+        <p id="player-line" class="muted">Giochi come <strong id="player-name"></strong> · <button id="rename" class="link inline">cambia nome</button></p>
+        <div id="shared-race" class="shared hidden">
+          <strong>🏁 Gara condivisa</strong>
+          <span id="shared-race-info"></span>
+          <button id="shared-race-clear" class="link inline">scegli un'altra area</button>
+        </div>
         <label class="field">
           Raggio dell'area: <strong id="radius-label"></strong>
           <input id="radius" type="range" min="300" max="2000" step="100" value="800" />
@@ -39,6 +45,7 @@
           </select>
         </label>
         <button id="start" class="primary">Gioca!</button>
+        <button id="open-board" class="wide">🏆 Classifica delle gare</button>
         <details>
           <summary>Comandi</summary>
           <table class="keys">
@@ -162,12 +169,47 @@
         <h2 id="result-title"></h2>
         <dl id="result-stats"></dl>
         <p class="muted">Linea rossa: il tuo percorso. Cerchio: la lanterna.</p>
+        <div id="race-board" class="race-board hidden">
+          <h3>Classifica di questa gara</h3>
+          <p id="race-rank" class="muted"></p>
+          <ol id="race-top" class="times"></ol>
+        </div>
+        <p id="share-note" class="muted hidden"></p>
         <div class="actions column">
+          <button id="share">Sfida qualcuno: condividi la gara</button>
+          <button id="retry">Riprova questa gara</button>
           <button id="again" class="primary">Nuova sfida nella stessa area</button>
           <button id="new-area">Scegli un'altra area</button>
         </div>
       </div>
     </section>
+
+    <!-- Nome del giocatore -->
+    <div id="name-dialog" class="overlay hidden">
+      <form id="name-form" class="panel center">
+        <h2>Come ti chiami?</h2>
+        <p class="muted">Il nome compare nelle classifiche delle gare che finisci.</p>
+        <input id="name-input" class="text" maxlength="20" autocomplete="nickname" placeholder="Il tuo nome" />
+        <p id="name-error" class="error"></p>
+        <div class="actions column"><button type="submit" class="primary">Fatto</button></div>
+      </form>
+    </div>
+
+    <!-- Classifica delle gare -->
+    <div id="board" class="overlay hidden">
+      <div class="panel board">
+        <div class="board-head">
+          <h2>Classifica delle gare</h2>
+          <button id="board-close" aria-label="Chiudi">✕</button>
+        </div>
+        <div class="tabs">
+          <button id="board-plays" class="on">Più giocate</button>
+          <button id="board-recent">Più recenti</button>
+        </div>
+        <p id="board-note" class="muted"></p>
+        <ol id="board-list" class="races"></ol>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

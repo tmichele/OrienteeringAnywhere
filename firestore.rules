@@ -1,0 +1,52 @@
+rules_version = '2';
+
+// Regole della classifica di Orienteering Anywhere (da incollare in Firebase › Firestore › Regole).
+// Tutti possono leggere; si possono solo aggiungere tempi e aggiornare il conteggio e il record della
+// gara; niente modifiche né cancellazioni dei tempi.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function validName(n) {
+      return n is string && n.size() >= 2 && n.size() <= 20;
+    }
+
+    match /races/{raceId} {
+      allow read: if true;
+
+      allow create: if request.resource.data.keys().hasOnly(
+            ['lat', 'lon', 'r', 'seed', 'mode', 'place', 'plays', 'best', 'bestName', 'createdAt', 'updatedAt'])
+        && request.resource.data.lat is number && request.resource.data.lat > 44 && request.resource.data.lat < 47.5
+        && request.resource.data.lon is number && request.resource.data.lon > 10 && request.resource.data.lon < 14
+        && request.resource.data.r is int && request.resource.data.r >= 300 && request.resource.data.r <= 2000
+        && request.resource.data.seed is int && request.resource.data.seed >= 0
+        && request.resource.data.mode in ['paracadute', 'risveglio']
+        && request.resource.data.place is string && request.resource.data.place.size() <= 60
+        && request.resource.data.plays == 1
+        && request.resource.data.best is number && request.resource.data.best >= 3
+        && validName(request.resource.data.bestName)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plays', 'best', 'bestName', 'updatedAt'])
+        && request.resource.data.plays == resource.data.plays + 1
+        && request.resource.data.best is number && request.resource.data.best >= 3
+        && request.resource.data.best <= resource.data.best
+        && validName(request.resource.data.bestName)
+        && (request.resource.data.bestName == resource.data.bestName || request.resource.data.best < resource.data.best)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      match /results/{resultId} {
+        allow read: if true;
+        allow create: if request.resource.data.keys().hasOnly(['name', 'time', 'distance', 'at'])
+          && validName(request.resource.data.name)
+          && request.resource.data.time is number && request.resource.data.time >= 3 && request.resource.data.time <= 86400
+          && request.resource.data.distance is int && request.resource.data.distance >= 0 && request.resource.data.distance <= 100000
+          && request.resource.data.at == request.time
+          // il tempo va insieme all'aggiornamento della gara (stessa scrittura)
+          && existsAfter(/databases/$(database)/documents/races/$(raceId));
+        allow update, delete: if false;
+      }
+    }
+  }
+}
