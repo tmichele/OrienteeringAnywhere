@@ -34,10 +34,16 @@ fuori è un muro verde che chiude la vista e dentro si avanza a fatica, a metà 
 75 cm), frumento maturo (90 cm, dorato), erba medica, terra arata e stoppie. Sui bordi dei campi corre una
 capezzagna erbosa, dove si cammina liberi.
 
-**Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 70 s di corsa
-continua), mentre camminando o stando fermi si recupera. In discesa si cammina più veloci che in salita.
-Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha recuperato il 30%.
-Con la mappa aperta si cammina soltanto.
+**Stamina:** la corsa consuma fiato (poco in discesa, molto in salita; in piano circa 4 minuti di corsa
+continua, al 20% di pendenza poco più di uno), mentre camminando o stando fermi si recupera. In discesa si
+cammina più veloci che in salita. Se la stamina si esaurisce il personaggio si ferma ansimante finché non ha
+recuperato il 30%. Con la mappa aperta si cammina soltanto. Sopra la barra della stamina c'è sempre la
+velocità, a piedi o sul mezzo.
+
+**Prima o terza persona:** V (tastiera), R3 (joypad) o il pulsante «Visuale» su touch passano dagli occhi
+del giocatore alla camera alle sue spalle, che mostra l'orientista (maglia arancione e bussola al polso)
+mentre cammina, corre, salta o pedala. La camera si avvicina se un pendio o una casa si mettono in mezzo;
+arrampicati, negli edifici e col binocolo si torna in prima persona. La scelta resta per le partite dopo.
 
 **Punti panoramici:** alcuni alberi grandi, ben riconoscibili (latifoglie con grossi rami aperti e corteccia
 chiara, vecchie conifere dal tronco nudo con palchi di rami secchi), hanno dei pioli di legno: ci si arrampica fino in

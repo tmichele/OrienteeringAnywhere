@@ -33,6 +33,7 @@ import { Input, type InputState } from './input';
 import { CircleObstacles } from './obstacles';
 import { choosePlacement, type Placement } from './placement';
 import { EYE_HEIGHT, Player, STAMINA_MAX, type Ground } from './player';
+import { Avatar } from '../world/avatar';
 import { Reachability } from './reachability';
 
 type Phase = 'idle' | 'fall' | 'ground' | 'paused' | 'review';
@@ -59,8 +60,10 @@ const MOUNT_DIST = 2;
 
 const CLIMB_UP = 1.5; // m/s
 const CLIMB_DOWN = 2.6; // m/s
-const CLIMB_COST = 2.4; // stamina per metro di salita
-const STAIRS_COST = 4; // stamina per piano salito
+/** Distanza della camera dal giocatore in terza persona (m). */
+const TP_DIST = 3.6;
+const CLIMB_COST = 1.2; // stamina per metro di salita
+const STAIRS_COST = 2; // stamina per piano salito
 const FLOOR_H = 3;
 
 export interface GameResult {
@@ -151,6 +154,11 @@ export class Game {
   private mapOpen = false;
   private mapEl = document.getElementById('omap')!;
   private debugCam: number[] | null = null;
+  /** Il giocatore visto da dietro (terza persona) invece che coi suoi occhi. */
+  private thirdPerson = localStorage.getItem('oa-view') === 'terza';
+  private avatar = new Avatar();
+  /** Distanza attuale della camera in terza persona (si accorcia contro pendii e muri). */
+  private tpDist = TP_DIST;
   private grass: GrassField | null = null;
   private mapView = new MapView();
   private waypoints = new Waypoints();
@@ -180,6 +188,7 @@ export class Game {
     root: document.getElementById('hud')!,
     compass: document.getElementById('compass') as HTMLCanvasElement,
     timer: document.getElementById('timer')!,
+    speed: document.getElementById('speed')!,
     alt: document.getElementById('alt')!,
     msg: document.getElementById('msg')!,
     stamina: document.getElementById('stamina')!,
@@ -224,7 +233,7 @@ export class Game {
     this.sunLight = sun;
     this.weather = new Weather(sun.position);
     this.skyDome = new SkyDome(sun.position);
-    this.scene.add(this.skyDome.mesh, hemi, sun, sun.target, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun, this.waypoints.group);
+    this.scene.add(this.skyDome.mesh, hemi, sun, sun.target, this.worldRoot, this.room, this.weather.cloudLayer, this.weather.sun, this.waypoints.group, this.avatar.group);
     this.camera.rotation.order = 'YXZ';
     canvas.addEventListener('click', () => {
       if (this.phase === 'ground') this.input.requestPointerLock();
@@ -306,6 +315,8 @@ export class Game {
   private setPhase(p: Phase): void {
     this.phase = p;
     this.hud.stamina.classList.toggle('hidden', p !== 'ground');
+    this.hud.speed.classList.toggle('hidden', p !== 'ground');
+    if (p !== 'ground') this.avatar.group.visible = false;
     this.hud.prompt.classList.toggle('hidden', p !== 'ground');
     this.hud.reticle.classList.toggle('hidden', p !== 'ground' || this.mapOpen);
     if (p !== 'ground') this.showPoi(null);
@@ -910,6 +921,13 @@ export class Game {
     }
     const [sx, sy] = this.bino ? handShake(performance.now() / 1000) : [0, 0];
     this.camera.rotation.set(p.pitch + sy, p.yaw + sx, 0);
+    if (inp.view) {
+      this.thirdPerson = !this.thirdPerson;
+      localStorage.setItem('oa-view', this.thirdPerson ? 'terza' : 'prima');
+      this.flash(this.thirdPerson ? 'Visuale in terza persona' : 'Visuale in prima persona', 1500);
+      this.tpDist = 0.5;
+    }
+    this.placeThirdPerson(dt);
     if (this.bino) this.binoView.setBearing(p.yaw);
     this.clutter?.update(p.x, p.z);
     this.crops?.update(p.x, p.z);
@@ -925,6 +943,11 @@ export class Game {
 
     const t = Math.floor(this.elapsed);
     this.hud.timer.textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    // velocità (a piedi o sul mezzo)
+    const m = this.mode;
+    const v = m.kind === 'ride' ? Math.abs(m.speed) : m.kind === 'walk' ? p.speed : 0;
+    const vt = `${(v * 3.6).toFixed(1).replace('.', ',')} km/h`;
+    if (this.hud.speed.textContent !== vt) this.hud.speed.textContent = vt;
     // stamina
     const st = p.stamina / STAMINA_MAX;
     this.hud.staminaFill.style.width = `${(st * 100).toFixed(1)}%`;
@@ -941,6 +964,64 @@ export class Game {
 
     const [tx, tz] = this.placement!.target;
     if ((this.mode.kind === 'walk' || this.mode.kind === 'ride') && Math.hypot(p.x - tx, p.z - tz) < WIN_DISTANCE) this.finish(true);
+  }
+
+  /**
+   * Terza persona (a piedi e sui mezzi): l'orientista davanti alla camera, che sta dietro e un po' in
+   * alto sopra la spalla destra e si avvicina se un pendio o un edificio si mettono in mezzo. Arrampicati,
+   * dentro gli edifici e col binocolo si torna agli occhi del giocatore.
+   */
+  private placeThirdPerson(dt: number): void {
+    const p = this.player!;
+    const m = this.mode;
+    const on = this.thirdPerson && !this.bino && (m.kind === 'walk' || m.kind === 'ride');
+    this.avatar.group.visible = on;
+    if (!on) return;
+    const hf = this.world!.hf;
+    const ride = m.kind === 'ride' ? m.v.kind : null;
+    const feet = ride ? hf.heightAt(p.x, p.z) : p.y - p.bob - EYE_HEIGHT;
+    const speed = m.kind === 'ride' ? Math.abs(m.speed) : p.speed;
+    this.avatar.update(dt, p.x, feet, p.z, p.yaw, speed, ride ?? (p.airborne ? 'air' : 'foot'));
+    // punto di mira: sopra la spalla destra
+    const cp = Math.cos(p.pitch);
+    const dx = -Math.sin(p.yaw) * cp;
+    const dy = Math.sin(p.pitch);
+    const dz = -Math.cos(p.yaw) * cp;
+    const rx = Math.cos(p.yaw);
+    const rz = -Math.sin(p.yaw);
+    const px = p.x + rx * 0.7;
+    const py = feet + 2.05;
+    const pz = p.z + rz * 0.7;
+    // quanto si può arretrare senza finire nel terreno o dentro una casa
+    let allowed = TP_DIST;
+    for (let k = 1; k <= 8; k++) {
+      const d = (TP_DIST * k) / 8;
+      const x = px - dx * d;
+      const y = py - dy * d;
+      const z = pz - dz * d;
+      if (y < hf.heightAt(x, z) + 0.35 || this.insideBuilding(x, y, z)) {
+        allowed = Math.max(0.3, d - TP_DIST / 8);
+        break;
+      }
+    }
+    // avvicinarsi subito, allontanarsi con calma
+    this.tpDist = allowed < this.tpDist ? allowed : this.tpDist + (allowed - this.tpDist) * Math.min(1, dt * 3);
+    this.camera.position.set(px - dx * this.tpDist, py - dy * this.tpDist, pz - dz * this.tpDist);
+  }
+
+  private insideBuilding(x: number, y: number, z: number): boolean {
+    for (const b of this.buildingRefs) {
+      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ || y > b.top) continue;
+      let inside = false;
+      const r = b.outer;
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [xi, zi] = r[i];
+        const [xj, zj] = r[j];
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
   }
 
   private setMode(m: Mode): void {

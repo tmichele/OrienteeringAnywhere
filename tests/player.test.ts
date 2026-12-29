@@ -23,6 +23,7 @@ const flat = (cover: (x: number, z: number) => Cover, radius = 500): Ground => (
 
 const input = (p: Partial<InputState>): InputState => ({
   moveX: 0,
+  view: false,
   map: false,
   action: false,
   bino: false,
@@ -139,7 +140,7 @@ describe('stamina', () => {
       const pl = new Player(g);
       pl.placeAt(0, 0);
       let t = 0;
-      while (!pl.exhausted && t < 300) {
+      while (!pl.exhausted && t < 900) {
         pl.update(0.05, input({ moveY: 1, run: true }));
         t += 0.05;
       }
@@ -148,8 +149,8 @@ describe('stamina', () => {
     const flat = timeToExhaust(slope(0));
     const up = timeToExhaust(slope(0.2));
     const down = timeToExhaust(slope(-0.2));
-    expect(flat).toBeGreaterThan(60);
-    expect(flat).toBeLessThan(80);
+    expect(flat).toBeGreaterThan(220);
+    expect(flat).toBeLessThan(260);
     expect(up).toBeLessThan(flat / 2);
     expect(down).toBeGreaterThan(flat * 1.5);
   });
@@ -167,8 +168,8 @@ describe('stamina', () => {
       t += 0.05;
     }
     expect(pl.z).toBe(z0);
-    expect(t).toBeGreaterThan(4);
-    expect(t).toBeLessThan(6);
+    expect(t).toBeGreaterThan(2.5);
+    expect(t).toBeLessThan(4);
     expect(pl.stamina).toBeGreaterThanOrEqual(STAMINA_RESUME);
     pl.update(0.05, input({ moveY: 1 }));
     expect(pl.z).toBeLessThan(z0);

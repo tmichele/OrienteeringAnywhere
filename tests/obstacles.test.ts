@@ -7,6 +7,7 @@ import { stickFromDrag } from '../src/game/touch';
 
 const input = (p: Partial<InputState>): InputState => ({
   moveX: 0,
+  view: false,
   map: false,
   action: false,
   bino: false,

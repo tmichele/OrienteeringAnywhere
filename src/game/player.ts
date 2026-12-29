@@ -21,7 +21,7 @@ const MAX_PITCH = (85 * Math.PI) / 180;
 export const JUMP_SPEED = 3.6;
 export const GRAVITY = 9.81;
 /** Stamina spesa per un salto. */
-export const JUMP_COST = 4;
+export const JUMP_COST = 2;
 /** Velocità orizzontale minima in un salto in movimento: anche camminando ci si dà lo slancio. */
 const JUMP_MIN_PUSH = 2.6;
 
@@ -43,16 +43,18 @@ export const STAMINA_RESUME = 30;
 
 /**
  * Consumo (positivo) o recupero (negativo) di stamina al secondo.
- * Correndo: in piano si esaurisce in ~70 s, in discesa a metà velocità, in salita molto più in fretta.
- * Camminando si recupera, da fermi si recupera più in fretta.
+ * Correndo: in piano si esaurisce in ~4 minuti, in discesa a metà velocità, in salita più in fretta
+ * (al 20% in poco più di un minuto). Camminando si recupera, da fermi si recupera più in fretta.
  */
 export function staminaRate(state: 'run' | 'walk' | 'still', grade: number): number {
-  if (state === 'still') return -6;
-  if (state === 'walk') return -2.5;
-  if (grade > 0.02) return 1.4 * (1 + 12 * grade);
-  if (grade < -0.02) return 0.7;
-  return 1.4;
+  if (state === 'still') return -9;
+  if (state === 'walk') return -4;
+  if (grade > 0.02) return RUN_DRAIN * (1 + 12 * grade);
+  if (grade < -0.02) return RUN_DRAIN / 2;
+  return RUN_DRAIN;
 }
+/** Consumo correndo in piano (stamina al secondo). */
+export const RUN_DRAIN = 0.42;
 
 export class Player {
   x = 0;

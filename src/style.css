@@ -363,6 +363,19 @@ details summary {
   overflow: hidden;
 }
 
+#speed {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
 #stamina-fill {
   height: 100%;
   width: 100%;
@@ -805,6 +818,18 @@ dd {
   border: 2px solid rgba(255, 255, 255, 0.45);
 }
 
+.touch-view {
+  position: absolute;
+  top: 268px;
+  left: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
 /* pulsanti per muoversi (in basso a sinistra): si va dove si guarda */
 .touch-walk,
 .touch-run,
@@ -871,6 +896,7 @@ dd {
 #touch.map-mode .touch-jump,
 #touch.map-mode .touch-bino,
 #touch.map-mode .touch-mark,
+#touch.map-mode .touch-view,
 #touch.map-mode .touch-action {
   display: none;
 }
@@ -945,6 +971,10 @@ body.touch-ui #prompt {
   /* telefono in verticale: tutto sopra ai pulsanti Cammina / Corri / Salta e alla levetta */
   body.touch-ui #stamina {
     bottom: 196px;
+  }
+
+  body.touch-ui #speed {
+    bottom: 210px;
   }
 
   body.touch-ui #prompt {
@@ -1045,6 +1075,7 @@ body:has(#omap.zoomed:not(.hidden)) #touch button:not(.touch-map) {
 }
 
 /* con la mappa aperta si cammina soltanto (la stamina si ricarica): la barra non copre la legenda */
+body:has(#omap:not(.hidden)) #speed,
 body:has(#omap:not(.hidden)) #stamina {
   visibility: hidden;
 }

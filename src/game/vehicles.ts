@@ -50,10 +50,10 @@ export function rideTarget(kind: VehicleKind, throttle: number, run: boolean, gr
 /** Stamina al secondo in bici (positiva = consumo): si fatica in salita e correndo, si recupera pedalando piano. */
 export function rideStamina(kind: VehicleKind, speed: number, grade: number, run: boolean): number {
   if (kind === 'scooter') return -6; // elettrico: si sta in piedi fermi, si riprende fiato
-  if (speed < 0.3) return -6;
-  let r = -2.5;
-  if (grade > 0.02) r = 1.4 * (1 + 12 * grade) * Math.min(1, speed / 4);
-  if (run) r += 1.4;
+  if (speed < 0.3) return -9;
+  let r = -4;
+  if (grade > 0.02) r = 0.42 * (1 + 12 * grade) * Math.min(1, speed / 4);
+  if (run) r += 0.42;
   return r;
 }
 

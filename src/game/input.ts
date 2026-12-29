@@ -4,8 +4,8 @@ import { TouchControls } from './touch';
  * Input unificato: joypad (Gamepad API, mappatura standard) più tastiera e mouse come riserva.
  *
  * Joypad: levetta sinistra = muoversi, levetta destra = guardarsi intorno,
- * A / grilletto destro = correre, B = saltare, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, RB = segnaposto, croce su/giù = zoom della mappa, Start = pausa, A = conferma nei menu.
- * Tastiera: WASD o frecce, Shift = correre, Spazio = saltare, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, Q = segnaposto, + / - = zoom della mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
+ * A / grilletto destro = correre, B = saltare, X = arrampicarsi / entrare, Y o Back = mappa, LB (tenuto) = binocolo, RB = segnaposto, R3 = prima / terza persona, croce su/giù = zoom della mappa, Start = pausa, A = conferma nei menu.
+ * Tastiera: WASD o frecce, Shift = correre, Spazio = saltare, E = arrampicarsi / entrare, M o Tab = mappa, B o tasto destro del mouse (tenuto) = binocolo, Q = segnaposto, V = prima / terza persona, + / - = zoom della mappa, mouse = guardare (clic per catturarlo), Esc/P = pausa.
  * Touch: pulsanti Cammina / Corri / Salta e levetta della visuale sullo schermo (vedi touch.ts).
  */
 export interface InputState {
@@ -24,6 +24,7 @@ export interface InputState {
   action: boolean; // premuto in questo fotogramma: arrampicarsi, entrare, scendere, uscire
   bino: boolean; // in questo fotogramma il binocolo va alzato o abbassato
   mark: boolean; // premuto in questo fotogramma: segnaposto (nel mondo o sulla mappa)
+  view: boolean; // premuto in questo fotogramma: prima / terza persona
   /** Su/giù nelle schermate con pulsanti (frecce, croce del joypad): +1, -1 o 0. */
   nav: number;
   /** Zoom della mappa: +1, -1 o 0 (premuto in questo fotogramma). */
@@ -59,6 +60,7 @@ export class Input {
   private keyActionEdge = false;
   private binoEdge = false;
   private markEdge = false;
+  private viewEdge = false;
   private jumpEdge = false;
   private navEdge = 0;
   private zoomEdge = 0;
@@ -82,6 +84,7 @@ export class Input {
       if (e.code === 'KeyE' || e.code === 'KeyF') this.keyActionEdge = true;
       if (e.code === 'KeyB') this.binoEdge = true;
       if (e.code === 'KeyQ') this.markEdge = true;
+      if (e.code === 'KeyV') this.viewEdge = true;
       if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'BracketRight') this.zoomEdge = 1;
       if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'Slash') this.zoomEdge = -1;
     });
@@ -131,6 +134,7 @@ export class Input {
     let action = this.keyActionEdge;
     let bino = this.binoEdge;
     let mark = this.markEdge;
+    let view = this.viewEdge;
     let jump = this.jumpEdge;
     this.jumpEdge = false;
     let zoom = this.zoomEdge;
@@ -139,7 +143,7 @@ export class Input {
     let padConfirm = false;
     let stickRX = 0;
     let stickRY = 0;
-    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = this.markEdge = false;
+    this.keyConfirmEdge = this.keyPauseEdge = this.keyMapEdge = this.keyActionEdge = this.binoEdge = this.markEdge = this.viewEdge = false;
     this.zoomEdge = 0;
 
     const gp = this.gamepad();
@@ -165,6 +169,7 @@ export class Input {
       const lb = pressed(4);
       if (lb !== !!this.prevButtons[4]) bino = !bino;
       mark ||= edge(5);
+      view ||= edge(11); // pressione della levetta destra
       if (edge(12)) zoom = nav = 1;
       if (edge(13)) zoom = nav = -1;
       stickRX = rx;
@@ -185,6 +190,7 @@ export class Input {
     action ||= t.takeAction();
     bino ||= t.takeBino();
     mark ||= t.takeMark();
+    view ||= t.takeView();
     jump ||= t.takeJump();
     if (!gp && t.enabled) {
       stickRX = t.look.x;
@@ -196,6 +202,6 @@ export class Input {
       mx /= m;
       my /= m;
     }
-    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, padConfirm, pause, map, action, bino, mark, nav, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
+    return { moveX: mx, moveY: my, lookYaw: yaw, lookPitch: pitch, run, jump, confirm, padConfirm, pause, map, action, bino, mark, view, nav, zoom, stickRX, stickRY, gamepadName: gp?.id ?? null };
   }
 }

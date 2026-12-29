@@ -146,6 +146,8 @@ export class TouchControls {
   private binoBtn: HTMLButtonElement;
   private markEdge = false;
   private markBtn: HTMLButtonElement;
+  private viewEdge = false;
+  private viewBtn: HTMLButtonElement;
   private actionBtn: HTMLButtonElement;
   /** true se lo schermo è touch (o forzato con ?touch=1). */
   readonly enabled: boolean;
@@ -210,6 +212,15 @@ export class TouchControls {
       this.markEdge = true;
     });
     this.root.appendChild(this.markBtn);
+    this.viewBtn = document.createElement('button');
+    this.viewBtn.className = 'touch-view';
+    this.viewBtn.setAttribute('aria-label', 'Prima o terza persona');
+    this.viewBtn.textContent = 'Visuale';
+    this.viewBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.viewEdge = true;
+    });
+    this.root.appendChild(this.viewBtn);
     this.actionBtn = document.createElement('button');
     this.actionBtn.className = 'touch-action hidden';
     this.actionBtn.addEventListener('pointerdown', (e) => {
@@ -272,6 +283,7 @@ export class TouchControls {
     this.mapBtn.classList.toggle('hidden', !v);
     this.binoBtn.classList.toggle('hidden', !v);
     this.markBtn.classList.toggle('hidden', !v);
+    this.viewBtn.classList.toggle('hidden', !v);
     for (const b of [this.walkBtn.el, this.runBtn.el, this.jumpBtn]) b.classList.toggle('hidden', !v);
     if (!v) {
       this.walkBtn.release();
@@ -295,6 +307,12 @@ export class TouchControls {
     const m = this.markEdge;
     this.markEdge = false;
     return m;
+  }
+
+  takeView(): boolean {
+    const b = this.viewEdge;
+    this.viewEdge = false;
+    return b;
   }
 
   takeBino(): boolean {
