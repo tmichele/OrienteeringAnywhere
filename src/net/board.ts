@@ -165,13 +165,10 @@ export class FirestoreBoard implements Board {
     return (await res.json()) as T;
   }
 
+  /** Documento o null se non c'è (con batchGet: una gara nuova non è un errore 404 in console). */
   private async getDoc(path: string): Promise<Doc | null> {
-    try {
-      return await this.call<Doc>(path);
-    } catch (e) {
-      if ((e as { status?: number }).status === 404) return null;
-      throw e;
-    }
+    const res = await this.call<{ found?: Doc; missing?: string }[]>(':batchGet', { documents: [`${this.root}${path}`] });
+    return res.find((r) => r.found)?.found ?? null;
   }
 
   async race(r: Race): Promise<RaceRow | null> {

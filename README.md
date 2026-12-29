@@ -128,7 +128,7 @@ lanterna, meteo e partenza dipendono da un seme, quindi chi apre il link della g
 condividi la gara» a fine partita, o la copia del link) ritrova esattamente la stessa sfida. Chi trova la
 lanterna entra nella classifica della gara; «Classifica delle gare» nel menu elenca le gare più giocate e
 più recenti, con il record e i tempi, e si può giocarle subito. La classifica è online (Firestore) se il
-progetto Firebase è configurato, altrimenti resta sul dispositivo.
+progetto Firebase è configurato (`src/net/config.ts`), altrimenti resta sul dispositivo.
 
 ## Comandi
 

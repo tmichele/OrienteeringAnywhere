@@ -78,7 +78,7 @@ describe('classifica online (Firestore)', () => {
     vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => a.fill(7) });
     vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
       calls.push({ url, body: init?.body ? JSON.parse(init.body) : undefined });
-      if (url.includes('/races/') && !init?.body) return new Response('{}', { status: 404 });
+      if (url.includes(':batchGet')) return Response.json([{ missing: 'x' }]);
       if (url.includes(':runAggregationQuery')) return Response.json([{ result: { aggregateFields: { n: { integerValue: '0' } } } }]);
       return Response.json({});
     });
